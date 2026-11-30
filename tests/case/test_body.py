@@ -4,9 +4,11 @@ import math
 import pytest
 
 pytest.importorskip('build123d')
-from build123d import Box, Plane, Pos, RegularPolygon, Rot, extrude
+from build123d import Pos
 
 from case import params as p
+from build123d import Vector  # noqa: E402
+
 from case.parts import body, board_envelope, box, motor_envelope, to_world
 
 EPS = 1e-3      # mm³: touching faces may leave a sliver of numerical volume
@@ -62,35 +64,20 @@ def test_usb_hole_tolerates_height(part, z):
     assert overlap(part, plug) < EPS
 
 
-def test_screw_hole_is_blind(part):
-    assert not part.is_inside((p.NUT_X, p.NUT_Y, p.BOTTOM_Z + 1.3))     # screw comes up
-    for z in (p.NUT_TOP_Z + 0.1, (p.NUT_TOP_Z + p.FLOOR_Z) / 2, p.FLOOR_Z - 0.1):
-        assert part.is_inside((p.NUT_X, p.NUT_Y, z)), z                # but stops at the nut
+def test_cam_insert_hole(part):
+    """1/4"-20 insert pressed in from the underside: open for its length, solid round it and
+    with 1.4 mm of floor left above it."""
+    x, y = p.CAM_X, p.CAM_Y
+    mid = p.BOTTOM_Z + p.CAM_INSERT_LEN / 2
+    assert not part.is_inside(Vector(x, y, mid))                              # hole
+    assert not part.is_inside(Vector(x, y, p.BOTTOM_Z + 0.5))                 # open at the bottom
+    assert part.is_inside(Vector(x + p.CAM_INSERT_D / 2 + 1.0, y, mid))       # wall round it
+    assert part.is_inside(Vector(x, y, p.BOTTOM_Z + p.CAM_INSERT_LEN + p.FLOOR_SKIN / 2))
 
 
-def key_bar(width):
-    return box(p.NUT_X - width / 2, p.OUTER_Y[0], p.BOTTOM_Z,
-               p.NUT_X + width / 2, p.OUTER_Y[1], p.BOTTOM_Z + p.GROOVE_D)
-
-
-def test_key_fits_groove(part):
-    assert overlap(part, key_bar(p.KEY_W + p.CLEAR - 0.01)) < EPS
-    assert overlap(part, key_bar(p.KEY_W + p.CLEAR + 0.4)) > 1.0
-    assert overlap(body(key_w=6.5), key_bar(6.5 + p.CLEAR - 0.01)) < EPS
-
-
-def nut(af, rotation=0):
-    hexagon = Plane.XY.offset(p.NUT_BOTTOM_Z) * Pos(p.NUT_X, p.NUT_Y) * Rot(0, 0, rotation) \
-        * RegularPolygon(af / 2, 6, major_radius=False)
-    return extrude(hexagon, amount=p.NUT_T)
-
-
-def test_nut_pocket(part):
-    assert overlap(part, nut(p.NUT_AF)) < EPS
-    assert overlap(part, nut(p.NUT_AF + p.CLEAR + 0.4)) > 1.0      # not loose
-    assert overlap(part, nut(p.NUT_AF, rotation=30)) > 1.0          # cannot turn
-    above = Pos(0, 0, p.NUT_T + 0.05) * nut(p.NUT_AF)
-    assert overlap(part, above) > 1.0                               # printed over
+def test_cam_insert_hole_is_not_under_the_groove_or_a_pocket():
+    """With no key groove, the floor under the insert is solid all the way round."""
+    assert p.BOTTOM_Z + p.CAM_INSERT_LEN <= p.FLOOR_Z - p.FLOOR_SKIN + 1e-9
 
 
 def test_antenna_end_plastic_only():
@@ -135,18 +122,6 @@ def test_slot_ceiling_prints_without_support(part):
     assert part.is_inside((40.0, -0.1, 0.4))
     raised = box(0, 0, -p.BOARD_T + 0.25, p.BOARD_L, p.BOARD_W, 0.25)
     assert overlap(part, raised) > 0.1                  # board edge still held from above
-
-
-def test_nut_pocket_takes_a_thick_nut():
-    """ASME 1/4"-20 hex nut is up to 5.74 mm; slicer layers may land 0.15 mm off the pause."""
-    assert p.PAUSE_HEIGHT >= p.GROOVE_D + p.NUT_FLOOR + 5.74 + 0.15
-    assert p.FLOOR_Z - p.NUT_TOP_Z >= 0.8 - 1e-9
-
-
-def test_thick_nut_fits_pocket(part):
-    thick = Plane.XY.offset(p.NUT_BOTTOM_Z) * Pos(p.NUT_X, p.NUT_Y) \
-        * RegularPolygon(p.NUT_AF / 2, 6, major_radius=False)
-    assert overlap(part, extrude(thick, amount=5.74)) < EPS
 
 
 def test_insert_holes_keep_apart():
