@@ -1,16 +1,15 @@
 """The printed parts, built in the board frame (see params.py) as assembled.
 
     body()        floor, side walls with the board slots, rear wall with the jack holes,
-                  embedded camera nut, key groove, M3 insert holes; open front and top
+                  1/4"-20 insert hole, M3 and M5 insert holes; open front and top
     front_plate() carries the motor
-    lid()         vents, pot hole, board stop
-    key(key_w)    the ridge, glued into the groove
+    lid()         board stop, de-warping pockets (no openings: the pot is set lid off)
 
 board_envelope() and motor_envelope() are keep-out volumes for the tests and previews.
 to_world() mirrors a part into a real (right-handed) frame for printing.
 """
 from build123d import (Box, Circle, Part, Plane, Polygon, Pos, RectangleRounded,
-                       RegularPolygon, extrude)
+                       extrude)
 
 from case import params as p
 
@@ -93,18 +92,6 @@ def _rear_holes() -> list[Part]:
     ]
 
 
-def _bottom_cuts(key_w: float) -> list[Part]:
-    groove_w = key_w + p.CLEAR
-    hexagon = Plane.XY.offset(p.NUT_BOTTOM_Z) * Pos(p.NUT_X, p.NUT_Y) \
-        * RegularPolygon((p.NUT_AF + p.CLEAR) / 2, 6, major_radius=False)
-    return [
-        box(p.NUT_X - groove_w / 2, p.OUTER_Y[0] - 1, p.BOTTOM_Z - 1,
-            p.NUT_X + groove_w / 2, p.OUTER_Y[1] + 1, p.BOTTOM_Z + p.GROOVE_D),
-        extrude(hexagon, amount=p.NUT_POCKET),
-        rod_z(p.NUT_X, p.NUT_Y, p.SCREW_HOLE_D, p.BOTTOM_Z - 1, p.NUT_BOTTOM_Z + 0.1),
-    ]
-
-
 def _insert_holes() -> list[Part]:
     holes = [rod_z(x, y, p.INSERT_D, p.LID_UNDER_Z - p.INSERT_DEPTH, p.LID_UNDER_Z + 1)
              for x, y in p.LID_SCREWS]
@@ -125,7 +112,61 @@ def _slots() -> list[Part]:
     return [low, low.mirror(MID_PLANE)]
 
 
-def body(key_w: float = p.KEY_W) -> Part:
+def _grid(x0, x1, y0, y1, pitch, rib):
+    """Cells of a grid over [x0, x1] x [y0, y1] with ribs `rib` wide on the interior lines;
+    the outer edges carry no rib. Yields (a, b, c, d) rectangles."""
+    nx = max(1, round((x1 - x0) / pitch))
+    ny = max(1, round((y1 - y0) / pitch))
+    xs = [x0 + (x1 - x0) * i / nx for i in range(nx + 1)]
+    ys = [y0 + (y1 - y0) * j / ny for j in range(ny + 1)]
+    half = rib / 2
+    for i in range(nx):
+        a = xs[i] if i == 0 else xs[i] + half
+        b = xs[i + 1] if i == nx - 1 else xs[i + 1] - half
+        for j in range(ny):
+            c = ys[j] if j == 0 else ys[j] + half
+            d = ys[j + 1] if j == ny - 1 else ys[j + 1] - half
+            yield a, b, c, d
+
+
+def _near_disc(a, b, c, d, cx, cy, r) -> bool:
+    dx = max(a - cx, 0.0, cx - b)
+    dy = max(c - cy, 0.0, cy - d)
+    return dx * dx + dy * dy < r * r
+
+
+def _near_rect(a, b, c, d, x0, x1, y0, y1, m) -> bool:
+    return a < x1 + m and b > x0 - m and c < y1 + m and d > y0 - m
+
+
+def underside_pockets() -> list[Part]:
+    """Open pockets under the floor, leaving ribs on the bed and a solid rim round the edge.
+    A pocket is dropped if it comes near the 1/4"-20 insert or the M5 inserts."""
+    pockets = []
+    for a, b, c, d in _grid(*p.CAVITY_X, *p.CAVITY_Y, p.WARP_PITCH, p.WARP_RIB):
+        if _near_disc(a, b, c, d, p.CAM_X, p.CAM_Y, p.CAM_KEEP):
+            continue
+        if any(_near_disc(a, b, c, d, x, p.MOTOR_Y, p.INSERT5_KEEP) for x in p.INSERT5_X):
+            continue
+        pockets.append(box(a, c, p.BOTTOM_Z - 1, b, d, p.CAVITY_TOP_Z))
+    return pockets
+
+
+def lid_pockets() -> list[Part]:
+    """Shallow pockets in the lid's outside face, which is the bed face when printed. Each
+    pocket is dropped near a screw hole."""
+    m = p.LID_POCKET_CLEAR
+    screws = [(x, y, p.SCREW_D / 2 + m) for x, y in p.LID_SCREWS]
+    pockets = []
+    for a, b, c, d in _grid(p.WARP_EDGE, p.MOTOR_FACE_X - p.WARP_EDGE, *p.CAVITY_Y,
+                            p.WARP_PITCH, p.WARP_RIB):
+        if any(_near_disc(a, b, c, d, x, y, r) for x, y, r in screws):
+            continue
+        pockets.append(box(a, c, p.LID_TOP_Z - p.LID_POCKET_D, b, d, p.LID_TOP_Z + 1))
+    return pockets
+
+
+def body() -> Part:
     shell = box(-p.REAR_WALL, p.OUTER_Y[0], p.BOTTOM_Z,
                 p.MOTOR_FACE_X, p.OUTER_Y[1], p.LID_UNDER_Z)
     for x0, x1 in p.BOSS_X:
@@ -134,44 +175,88 @@ def body(key_w: float = p.KEY_W) -> Part:
         box(0, p.INNER_Y[0], p.FLOOR_Z, p.MOTOR_FACE_X + 1, p.INNER_Y[1], p.LID_UNDER_Z + 1),
     ]
     cuts += _slots()
+    cuts += _rear_holes() + _insert_holes()
+    # Notches in the floor: the lid's fin tips sit in them and rest against their walls, so a
+    # board pushed towards the motor is held by the notch, not by the fin alone.
     cuts += [box(p.BOARD_STOP_X[0] - p.CLEAR, y0 - p.CLEAR, p.FLOOR_Z - p.STOP_SOCKET_D,
                  p.BOARD_STOP_X[1] + p.CLEAR, y1 + p.CLEAR, p.FLOOR_Z + 1)
              for y0, y1 in p.BOARD_STOP_YS]
-    cuts += _rear_holes() + _bottom_cuts(key_w) + _insert_holes()
+    cuts += [rod_z(p.CAM_X, p.CAM_Y, p.CAM_INSERT_D, p.BOTTOM_Z - 1,
+                   p.BOTTOM_Z + p.CAM_INSERT_LEN)]
+    cuts += underside_pockets()
+    cuts += [rod_z(x, p.MOTOR_Y, p.INSERT5_D, p.BOTTOM_Z - 1, p.BOTTOM_Z + p.INSERT5_DEPTH)
+             for x in p.INSERT5_X]
     return shell - cuts
+
+def mount_holes(z_out: float, z_in: float) -> list[Part]:
+    """M5 clearance holes at the insert positions, with a straight counterbore on the outside
+    face z_out (the mount's outer face, below the housing: z_out < z_in) for the hex head."""
+    yc = p.MOTOR_Y
+    holes = []
+    for x in p.INSERT5_X:
+        holes.append(rod_z(x, yc, p.MOUNT_HOLE_D, z_out - 1, z_in + 1))
+        holes.append(rod_z(x, yc, p.MOUNT_CB_D, z_out - 1, z_out + p.MOUNT_CB_DEPTH))
+    return holes
+
+
+def shoe() -> Part:
+    """Vixen-style finder shoe: 25 mm wide against the housing, 33 mm on the outside, where the
+    counterbored M5 screws go in from."""
+    x0, x1 = p.SHOE_X
+    yc = p.MOTOR_Y
+    z_top, z_low = p.BOTTOM_Z, p.BOTTOM_Z - p.SHOE_H
+    profile = Polygon((yc - p.SHOE_TOP_W / 2, z_top), (yc + p.SHOE_TOP_W / 2, z_top),
+                      (yc + p.SHOE_W / 2, z_low), (yc - p.SHOE_W / 2, z_low))
+    part = extrude(Plane.YZ.offset(x0) * profile, dir=(1, 0, 0), amount=x1 - x0)
+    return part - mount_holes(z_low, z_top)
+
+
+def slot_x(y: float, z: float, travel: float, width: float, x0: float, x1: float) -> Part:
+    """Vertical slot through the plate along x: centred at (y, z), `travel` long centre-to-centre."""
+    return (rod_x(y, z - travel / 2, width, x0, x1) + rod_x(y, z + travel / 2, width, x0, x1)
+            + box(x0, y - width / 2, z - travel / 2, x1, y + width / 2, z + travel / 2))
 
 
 def front_plate() -> Part:
+    """Motor plate: rounded outside corners, vertical motor slots for belt tension, front vents."""
     x0, x1 = p.MOTOR_FACE_X, p.PLATE_X1
-    plate = box(x0, p.OUTER_Y[0], p.BOTTOM_Z, x1, p.OUTER_Y[1], p.LID_TOP_Z)
+    yc, zc = (p.OUTER_Y[0] + p.OUTER_Y[1]) / 2, (p.BOTTOM_Z + p.LID_TOP_Z) / 2
+    plate = extrude(Plane.YZ.offset(x0) * Pos(yc, zc)
+                    * RectangleRounded(p.OUTER_Y[1] - p.OUTER_Y[0], p.LID_TOP_Z - p.BOTTOM_Z,
+                                       p.PLATE_CORNER_R), amount=x1 - x0)
     plate += _corner_bosses(x0, x1, p.LID_TOP_Z)
+    for by0, by1 in [(p.OUTER_Y[0], p.OUTER_Y[0] + p.PLATE_CORNER_R),
+                     (p.OUTER_Y[1] - p.PLATE_CORNER_R, p.OUTER_Y[1])]:
+        plate += box(x0, by0, p.LID_TOP_Z - p.PLATE_CORNER_R, x1, by1, p.LID_TOP_Z)   # under the bosses
     half = p.MOTOR_HOLE_PITCH / 2
-    holes = [rod_x(p.MOTOR_Y + dy, p.SHAFT_Z + dz, p.SCREW_D, x0 - 1, x1 + 1)
+    holes = [slot_x(p.MOTOR_Y + dy, p.SHAFT_Z + dz, p.MOTOR_SLOT_TRAVEL, p.SCREW_D, x0 - 1, x1 + 1)
              for dy in (-half, half) for dz in (-half, half)]
-    holes.append(rod_x(p.MOTOR_Y, p.SHAFT_Z, p.MOTOR_BOSS_D + 1.0, x0 - 1, x1 + 1))
+    # The motor's pilot boss moves with the motor, so its hole is a slot too.
+    holes.append(slot_x(p.MOTOR_Y, p.SHAFT_Z, p.MOTOR_SLOT_TRAVEL, p.MOTOR_BOSS_D + 1.0, x0 - 1, x1 + 1))
     holes += [rod_x(y, z, p.SCREW_D, x0 - 1, x1 + 1) for y, z in p.PLATE_SCREWS]
+    holes += [box(x0 - 1, y - p.FRONT_VENT_W / 2, p.FRONT_VENT_Z[0], x1 + 1,
+                  y + p.FRONT_VENT_W / 2, p.FRONT_VENT_Z[1]) for y in p.FRONT_VENT_YS]
     return plate - holes
 
 
 def lid() -> Part:
+    """Closed over the driver: no openings (the current pot is set with the lid off)."""
     z0, z1 = p.LID_UNDER_Z, p.LID_TOP_Z
-    top = box(-p.REAR_WALL, p.OUTER_Y[0], z0, p.MOTOR_FACE_X, p.OUTER_Y[1], z1)
-    top += [box(x0, y0, z0, x1, y1, z1) for x0, x1 in p.BOSS_X
-            for y0, y1 in [(p.OUTER_Y[0] - p.BOSS_OUT, p.OUTER_Y[0]),
-                           (p.OUTER_Y[1], p.OUTER_Y[1] + p.BOSS_OUT)]]
+    x0, x1 = -p.REAR_WALL, p.MOTOR_FACE_X
+    xc, yc = (x0 + x1) / 2, (p.OUTER_Y[0] + p.OUTER_Y[1]) / 2
+    top = extrude(Plane.XY.offset(z0) * Pos(xc, yc)
+                  * RectangleRounded(x1 - x0, p.OUTER_Y[1] - p.OUTER_Y[0], p.LID_CORNER_R),
+                  amount=z1 - z0)
+    for bx0, bx1 in p.BOSS_X:
+        for by0, by1 in [(p.OUTER_Y[0] - p.BOSS_OUT, p.OUTER_Y[0]),
+                         (p.OUTER_Y[1], p.OUTER_Y[1] + p.BOSS_OUT)]:
+            top += box(bx0, by0, z0, bx1, by1, z1)
+        # The boss tabs stand square outside the walls, so fill the rounded-off corner under
+        # them: no notch round the screw hole.
+        for by0, by1 in [(p.OUTER_Y[0], p.OUTER_Y[0] + p.LID_CORNER_R),
+                         (p.OUTER_Y[1] - p.LID_CORNER_R, p.OUTER_Y[1])]:
+            top += box(bx0, by0, z0, bx1, by1, z1)
     top += [box(p.BOARD_STOP_X[0], y0, p.BOARD_STOP_Z, p.BOARD_STOP_X[1], y1, z0 + 0.01)
             for y0, y1 in p.BOARD_STOP_YS]
     holes = [rod_z(x, y, p.SCREW_D, z0 - 1, z1 + 1) for x, y in p.LID_SCREWS]
-    holes.append(rod_z(p.POT_X, p.POT_Y, p.POT_D, z0 - 1, z1 + 1))
-    holes += [box(x - p.VENT_W / 2, p.VENT_Y[0], z0 - 1, x + p.VENT_W / 2, p.VENT_Y[1], z1 + 1)
-              for x in p.VENT_XS]
-    return top - holes
-
-
-def key(key_w: float = p.KEY_W) -> Part:
-    """Two bars, either side of the camera screw (the key is narrower than the screw)."""
-    x0, x1 = p.NUT_X - key_w / 2, p.NUT_X + key_w / 2
-    z0, z1 = p.BOTTOM_Z + p.GROOVE_D - p.KEY_H, p.BOTTOM_Z + p.GROOVE_D
-    gap = p.SCREW_HOLE_D / 2
-    return Part() + [box(x0, p.OUTER_Y[0], z0, x1, p.NUT_Y - gap, z1),
-                     box(x0, p.NUT_Y + gap, z0, x1, p.OUTER_Y[1], z1)]
+    return top - holes - lid_pockets()

@@ -45,5 +45,4 @@ def test_stl_lies_on_the_bed(written, name):
 def test_print_orientations(written):
     out, _ = written
     assert stl_z_range(out / 'front_plate.stl')[1] == pytest.approx(5.0, abs=0.01)   # flat
-    assert stl_z_range(out / 'key.stl')[1] == pytest.approx(3.0, abs=0.01)
     assert stl_z_range(out / 'lid.stl')[1] == pytest.approx(p.LID_TOP_Z - p.BOARD_STOP_Z, abs=0.01)

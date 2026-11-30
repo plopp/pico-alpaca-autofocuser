@@ -5,6 +5,7 @@ x: from the board's rear edge (0) towards the motor; y: from the board's top lon
 it is mirror-imaged (KiCad's y points down the screen); parts.to_world() flips y for the
 printed parts. Values marked PCB are checked against the committed board in the tests.
 """
+import math
 
 CLEAR = 0.3                 # print clearance
 
@@ -23,21 +24,12 @@ OUTER_Y = (SLOT_Y[0] - SIDE_WALL, SLOT_Y[1] + SIDE_WALL)     # -2.7, 52.7
 # Floor: the board slides in from the front over all of it, so its top stays below the
 # board's through-hole pins (about 3.5 mm) everywhere; it is thick enough for the nut.
 FLOOR_Z = -5.4
-GROOVE_D = 1.0              # key groove in the bottom face
-NUT_AF, NUT_T = 11.1, 5.6   # 1/4"-20 hex nut: 7/16" across flats, 7/32" thick
-NUT_FLOOR = 0.6             # between groove and nut
-NUT_POCKET = 6.0            # deeper than the nut (ASME max 5.74) so it never stands proud
-NUT_COVER = 0.8             # printed over the nut
-BOTTOM_Z = FLOOR_Z - NUT_COVER - NUT_POCKET - NUT_FLOOR - GROOVE_D   # -13.8
-NUT_BOTTOM_Z = BOTTOM_Z + GROOVE_D + NUT_FLOOR                  # -12.2
-NUT_TOP_Z = NUT_BOTTOM_Z + NUT_POCKET                           # -6.2 (pocket top)
-PAUSE_HEIGHT = round(NUT_TOP_Z - BOTTOM_Z, 2)                   # 7.6 mm above the bed
-NUT_X, NUT_Y = 100.0, 25.0  # under the motor, near the centre of mass
-SCREW_HOLE_D = 6.8          # 1/4" camera screw clearance
-
-# Key (ridge) glued into the groove; runs across the case (along y) in the bracket slot
-KEY_W = 6.0
-KEY_H = 3.0                 # 1 mm in the groove, 2 mm ridge
+# 1/4"-20 heat-set insert in the floor, pressed in from the underside on the centre line
+CAM_X, CAM_Y = 100.0, 25.0      # under the motor, near the centre of mass
+CAM_INSERT_D = 12.2             # hole for the 1/4"-20 x 12.7 x 8 insert: ~0.5 mm under its OD
+CAM_INSERT_LEN = 8.0
+FLOOR_SKIN = 1.4                # solid floor left above the insert
+BOTTOM_Z = FLOOR_Z - CAM_INSERT_LEN - FLOOR_SKIN   # -14.8
 
 # Motor: NEMA 17 up to 48 mm, centred in y, hanging from the front plate
 MOTOR_SQUARE = 42.3
@@ -84,10 +76,50 @@ J3_Y, J3_Z = 40.5, 2.5              # PCB: PJ-320D nose, Ø5, sitting on the boa
 J3_HOLE_D = 5.8
 
 # Lid openings
-POT_X, POT_Y, POT_D = 69.0, 19.0, 8.0          # BTT TMC2209 pot at its VM end
-VENT_XS = [64.0 + i * 3.5 for i in range(5)]   # slot centres x 64..78
-VENT_W, VENT_Y = 2.0, (3.0, 14.0)
 BOARD_STOP_X = (BOARD_L + CLEAR, BOARD_L + CLEAR + 5.0)    # 80.3..85.3: stiff, clear of a 48 mm motor
 BOARD_STOP_YS = [(5.0, 20.0), (36.0, 45.0)]                # clear of J2 (y 24.6..31.4)
-STOP_SOCKET_D = 2.0         # fin tips sit in sockets in the floor
+STOP_SOCKET_D = 2.0         # fin tips sit in notches in the floor, which they rest against
 BOARD_STOP_Z = FLOOR_Z - STOP_SOCKET_D + CLEAR
+
+# De-warping. Warping starts where a large, thin bed face shrinks: the body's floor and the
+# 2.5 mm lid. Corners peel first, so the plan corners are rounded; the floor's underside is
+# opened into pockets with ribs on the bed, so less of it shrinks against the bed and less
+# PETG is used. Solid rims and margins keep the inserts intact.
+LID_CORNER_R = 6.0          # plan corners of the lid's outside face
+PLATE_CORNER_R = 4.0        # corners of the front plate's outside face
+WARP_PITCH = 12.0           # underside pocket pitch
+WARP_RIB = 2.4              # rib width between pockets (bed contact)
+WARP_SKIN = 3.0             # solid floor kept above the pockets
+WARP_EDGE = 3.0             # solid rim around the underside
+CAM_KEEP = 9.5                  # solid disc round the 1/4"-20 insert: no pocket in it
+CAVITY_X = (WARP_EDGE, MOTOR_FACE_X - 8.0)                   # 8 mm front rim keeps the insert bosses solid
+CAVITY_Y = (OUTER_Y[0] + WARP_EDGE, OUTER_Y[1] - WARP_EDGE)
+CAVITY_TOP_Z = FLOOR_Z - WARP_SKIN
+LID_POCKET_D = 1.0          # shallow pockets in the lid's outside (bed) face; 1.5 mm skin stays
+LID_POCKET_CLEAR = 3.0      # solid margin round the screw holes
+
+# Front plate vents: five slots through the plate above the motor, (y, z). The driver is at the
+# far rear of the board, so these air the motor cavity rather than the driver's heatsink.
+FRONT_VENT_YS = [MOTOR_Y + (i - 2) * 3.5 for i in range(5)]   # slot centres y 18..32
+FRONT_VENT_W = 2.0                                             # slot width (along y)
+FRONT_VENT_Z = (46.0, 52.0)                                    # slot height, above the motor
+
+# Housing inserts and the two mounts that bolt to them: a finder shoe OR a 1/4"-20 plate.
+# Insert notation M5x10x7 = thread M5, outside diameter 10, length 7 (check your datasheet).
+INSERT5_X = (40.0, 120.0)           # along x, on the centre line y = MOTOR_Y
+INSERT5_D = 9.5                     # hole for the 10 mm OD insert: ~0.5 mm under its OD so it melts in and grips
+INSERT5_DEPTH = 7.0                 # from the underside; leaves 1.4 mm of floor above
+INSERT5_KEEP = 9.0                  # solid disc round each insert: no underside pocket in it
+MOUNT_HOLE_D = 5.5                  # M5 clearance in the mounts
+MOUNT_CB_D, MOUNT_CB_DEPTH = 9.0, 4.0   # straight counterbore on the outside face for the M5 hex head
+
+# Finder shoe: 30 mm on the outside, 8 mm high, 60 degree dovetail sides (housing side ~20.8 mm). The screws go in
+# from the wide outside face. The finder base presses on the sloped sides and down on the top.
+SHOE_W, SHOE_H = 30.0, 8.0                       # outside width (Vixen male: 30), height
+SHOE_ANGLE = 60.0                                # included angle of the dovetail sides (Vixen finder base)
+# housing-side width follows from the angle: each side steps in by H * tan(angle / 2)
+SHOE_TOP_W = SHOE_W - 2 * SHOE_H * math.tan(math.radians(SHOE_ANGLE / 2))
+SHOE_X = (28.0, 132.0)              # along the focuser's length
+
+# Front plate: motor slots for belt tension, vertical, 20 mm of travel
+MOTOR_SLOT_TRAVEL = 20.0

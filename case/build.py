@@ -1,6 +1,6 @@
 """Export the case: STLs in print orientation, a STEP assembly and preview images.
 
-    .venv/bin/python -m case.build [--key-width 6.5] [--out case/out]
+    .venv/bin/python -m case.build [--out case/out]
 """
 import argparse
 from pathlib import Path
@@ -13,22 +13,25 @@ from build123d import Compound, Pos, Rot, export_step, export_stl  # noqa: E402
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection            # noqa: E402
 
 from case import params as p                                       # noqa: E402
-from case.parts import (board_envelope, body, front_plate, key, lid,  # noqa: E402
-                        motor_envelope, to_world)
+from case.parts import (board_envelope, body, front_plate, lid,  # noqa: E402
+                        motor_envelope, shoe, to_world)
 
-PRINTED = ('body', 'front_plate', 'lid', 'key')
-COLOURS = {'body': '#4a6fa5', 'front_plate': '#c8553d', 'lid': '#6b9e5a', 'key': '#e0a030',
+PRINTED = ('body', 'front_plate', 'lid', 'shoe')
+COLOURS = {'body': '#4a6fa5', 'front_plate': '#c8553d', 'lid': '#6b9e5a',
+           'shoe': '#8e6bb0',
            'board': '#2e7d32', 'motor': '#555555'}
 # Rotation of each part (world frame) onto the bed: body floor-down, lid top-down,
-# plate on its outer face, key as it is (ridge down).
+# plate on its outer face.
 PRINT_ROTATION = {'body': Rot(0, 0, 0), 'lid': Rot(180, 0, 0),
-                  'front_plate': Rot(0, 90, 0), 'key': Rot(0, 0, 0)}
+                  'front_plate': Rot(0, 90, 0),
+                  'shoe': Rot(0, 0, 0)}     # wide outside face down on the bed
 
 
-def assembled(key_w: float = p.KEY_W) -> dict:
+def assembled() -> dict:
     """World-frame parts as assembled."""
-    return {'body': to_world(body(key_w)), 'front_plate': to_world(front_plate()),
-            'lid': to_world(lid()), 'key': to_world(key(key_w))}
+    return {'body': to_world(body()), 'front_plate': to_world(front_plate()),
+            'lid': to_world(lid()),
+            'shoe': to_world(shoe())}
 
 
 def on_bed(part, name):
@@ -88,14 +91,15 @@ def _preview(path, items, elev, azim, title):
     plt.close(fig)
 
 
-def build(out_dir: Path, key_w: float = p.KEY_W) -> list[Path]:
+def build(out_dir: Path) -> list[Path]:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    parts = assembled(key_w)
+    parts = assembled()
+    printable = parts
     written = []
     for name in PRINTED:
         path = out_dir / f'{name}.stl'
-        export_stl(on_bed(parts[name], name), path, tolerance=0.01, angular_tolerance=0.1)
+        export_stl(on_bed(printable[name], name), path, tolerance=0.01, angular_tolerance=0.1)
         written.append(path)
 
     for name, part in parts.items():
@@ -110,13 +114,12 @@ def build(out_dir: Path, key_w: float = p.KEY_W) -> list[Path]:
                 (parts['body'], COLOURS['body'], 1.0),
                 (Pos(25, 0, 0) * parts['front_plate'], COLOURS['front_plate'], 1.0),
                 (Pos(25, 0, 0) * motor, COLOURS['motor'], 0.35),
-                (Pos(0, 0, -15) * parts['key'], COLOURS['key'], 1.0),
                 (board, COLOURS['board'], 1.0)]
     iso = out_dir / 'preview-iso.png'
     _preview(iso, exploded, elev=28, azim=-60,
-             title='Focuser case (exploded): lid, body, front plate + motor, key')
+             title='Focuser case (exploded): lid, body, front plate + motor')
     rear = out_dir / 'preview-rear.png'
-    closed = [(parts[name], COLOURS[name], 1.0) for name in PRINTED]
+    closed = [(printable[name], COLOURS[name], 1.0) for name in PRINTED if name != 'plate_14']
     _preview(rear, closed, elev=15, azim=205,
              title='Rear: Pico USB, 12 V jack, 3.5 mm temperature jack')
     written += [iso, rear]
@@ -125,13 +128,11 @@ def build(out_dir: Path, key_w: float = p.KEY_W) -> list[Path]:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--key-width', type=float, default=p.KEY_W,
-                        help='width of the ridge that runs in the bracket slot (mm)')
     parser.add_argument('--out', type=Path, default=Path(__file__).parent / 'out')
     args = parser.parse_args()
-    for path in build(args.out, args.key_width):
+    for path in build(args.out):
         print(path)
-    print(f'Body: pause the print at {p.PAUSE_HEIGHT} mm to drop in the 1/4"-20 nut.')
+    print('Body: press the 1/4"-20 insert into the underside once it is printed.')
 
 
 if __name__ == '__main__':

@@ -33,12 +33,6 @@ def test_motor_fits_between_walls():
     assert p.MOTOR_FACE_X - p.MOTOR_REAR_X == 48.0
 
 
-def test_nut_pause_height():
-    assert p.PAUSE_HEIGHT == 7.6
-    assert abs(p.NUT_TOP_Z - (p.BOTTOM_Z + 7.6)) < 1e-9
-    assert p.NUT_TOP_Z < p.FLOOR_Z - 0.7          # printed cover over the nut
-
-
 def test_floor_clears_board_pins():
     """The board slides in from the front over the whole floor, pins (~3.5 mm) underneath."""
     assert p.FLOOR_Z <= -p.BOARD_T - 3.5
@@ -46,7 +40,6 @@ def test_floor_clears_board_pins():
 
 def test_outer_box():
     assert p.OUTER == (-2.0, -2.7, p.BOTTOM_Z, p.PLATE_X1, 52.7, p.LID_TOP_Z)
-    assert p.KEY_W == 6.0
 
 
 def test_positions_match_committed_board(board):
