@@ -109,10 +109,18 @@ def test_reset_refused_while_moving(client):
 
 
 def test_manual_move_when_disconnected_releases_driver(client):
+    client.state.settings['hold_when_idle'] = False
     client.post('/control/move', {'position': '50003'})
     assert client.en.value() == 0
     client.timer.tick(10)
     assert client.en.value() == 1
+
+
+def test_manual_move_when_disconnected_holds_if_hold_ticked(client):
+    client.state.settings['hold_when_idle'] = True
+    client.post('/control/move', {'position': '50003'})
+    client.timer.tick(10)
+    assert client.en.value() == 0
 
 
 def test_manual_move_when_connected_keeps_hold(client):

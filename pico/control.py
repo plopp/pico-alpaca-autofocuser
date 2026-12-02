@@ -55,8 +55,9 @@ def add_routes(app, stepper, state, ip_getter):
 
     def move(target):
         target = max(0, min(settings['max_step'], target))
-        # Without a client holding the focuser, only power the motor for the move itself
-        stepper.move_to(target, release=not state.connected)
+        # Without an Alpaca client, the web page is not a holder: release the driver after the
+        # move unless "Hold motor when idle" is ticked
+        stepper.move_to(target, release=not state.connected and not settings['hold_when_idle'])
         return status()
 
     @app.get('/control/status')
