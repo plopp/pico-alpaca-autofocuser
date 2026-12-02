@@ -25,8 +25,6 @@ in [`case/`](case/README.md). The table below is for breadboard builds.
 | A1/A2, B1/B2 | One motor coil each |
 | MS1, MS2 | Unconnected (1/8 microstepping) |
 
-Don't power VM from the Pico's USB 5 V (VBUS): the motor can hang or reset the board.
-
 ## Setup
 
 1. Install MicroPython 1.27+ for the Pico 2 W.
