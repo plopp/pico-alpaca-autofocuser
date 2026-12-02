@@ -92,6 +92,7 @@ ASCOM Conform Universal 4.5.3:
 ```bash
 ./tools/conformu.linux-x64/conformu alpacaprotocol http://<pico-ip>:5555/api/v1/focuser/0
 ./tools/conformu.linux-x64/conformu conformance   http://<pico-ip>:5555/api/v1/focuser/0
+.venv/bin/python tools/moonlite_check.py /dev/ttyACM0   # USB MoonLite conformance check
 ```
 
 | Suite | Result | Notes |
