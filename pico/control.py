@@ -109,6 +109,10 @@ def add_routes(app, stepper, state, ip_getter):
             return 'stop the focuser before changing settings', 400
         save_settings(state.settings_path, values)
         stepper.configure(values['steps_per_sec'], values['reverse'], values['hold_when_idle'])
+        if values['hold_when_idle']:
+            stepper.enable()
+        else:
+            stepper.disable()
         restart_needed = any(values[k] != settings[k] for k in EDITABLE if k not in LIVE)
         for k in LIVE:
             settings[k] = values[k]
@@ -146,7 +150,8 @@ body{font-family:system-ui,sans-serif;max-width:34rem;margin:1rem auto;padding:0
 background:#111;color:#ddd}h1{font-size:1.3rem}h2{font-size:1rem;margin-top:1.5rem}
 .big{font-size:2.4rem;font-variant-numeric:tabular-nums}button,input{font-size:1rem;
 padding:.5rem;margin:.15rem;border-radius:.4rem;border:1px solid #555;background:#222;color:#eee}
-button{cursor:pointer}#halt{background:#822;width:100%}#warn{color:#fb4}#msg{color:#8c8}
+button{cursor:pointer}#halt{background:#822;width:100%}#warn,.dirty{color:#fb4}
+#save.dirty{background:#640;border-color:#fb4;color:#fff}.changed{border-color:#fb4}
 .err{color:#f77!important}label{display:block;margin:.3rem 0}input[type=number]{width:8rem}
 </style></head><body>
 <h1>@NAME@</h1>
@@ -165,17 +170,26 @@ Reset position to @START@</button></p>
 <label>Steps per second <input type="number" name="steps_per_sec"></label>
 <label><input type="checkbox" name="reverse"> Reverse direction</label>
 <label><input type="checkbox" name="hold_when_idle"> Hold motor when idle</label>
-<button>Save</button> <button type="button" id="rs" hidden onclick="restart()">Restart now</button>
+<button id="save">Save</button> <button type="button" id="rs" hidden onclick="restart()">Restart now</button>
 </form><p id="msg"></p>
 <script>
-const $=id=>document.getElementById(id);let loaded=false;
-function show(m,bad){$('msg').textContent=m;$('msg').className=bad?'err':''}
+const $=id=>document.getElementById(id);let saved=null;
+function show(m,cls){$('msg').textContent=m;$('msg').className=cls||''}
 async function post(url,data){const r=await fetch(url,{method:'POST',body:new URLSearchParams(data||{})});
-const t=await r.text();if(!r.ok){show(t,true);return null}try{return JSON.parse(t)}catch(e){return t}}
+const t=await r.text();if(!r.ok){show(t,'err');return null}try{return JSON.parse(t)}catch(e){return t}}
 function jog(n){post('/control/jog',{steps:n})}
 function moveTo(){post('/control/move',{position:$('target').value})}
-async function save(e){e.preventDefault();const f=new FormData($('set'));
-const r=await post('/control/settings',f);if(r){show(r.restart_needed?'Saved - restart to apply all changes':'Saved');
+function curVal(el){return el.type==='checkbox'?el.checked:el.value}
+function checkDirty(){if(!saved)return;const f=$('set');let dirty=false;
+for(const k in saved){const el=f.elements[k],chg=String(curVal(el))!==String(saved[k]);
+el.classList.toggle('changed',chg);if(chg)dirty=true}
+$('save').classList.toggle('dirty',dirty);$('save').textContent=dirty?'Save *':'Save';
+if(dirty)show('Unsaved changes','dirty');else if($('msg').className==='dirty')show('')}
+$('set').addEventListener('input',checkDirty);$('set').addEventListener('change',checkDirty);
+async function save(e){e.preventDefault();const f=$('set');
+const r=await post('/control/settings',new FormData(f));if(r){
+for(const k in saved)saved[k]=curVal(f.elements[k]);checkDirty();
+show(r.restart_needed?'Restart to apply name/range/start changes':'',r.restart_needed?'dirty':'');
 $('rs').hidden=!r.restart_needed}}
 async function restart(){if(await post('/control/restart'))show('Restarting...')}
 async function tick(){try{const s=await (await fetch('/control/status')).json();
@@ -183,8 +197,8 @@ $('pos').textContent=s.position;$('info').textContent='target '+s.target+' | '+(
 $('temp').textContent=s.temperature===null?'':'Temperature '+s.temperature.toFixed(1)+' °C';
 $('warn').textContent=s.connected?'NINA connected - moves will disturb autofocus':'';
 $('target').max=s.max_step;
-if(!loaded){const f=$('set');for(const k in s.settings){const el=f.elements[k];
-if(el.type==='checkbox')el.checked=s.settings[k];else el.value=s.settings[k]}loaded=true}
+if(!saved){const f=$('set');saved={};for(const k in s.settings){const el=f.elements[k];
+if(el.type==='checkbox')el.checked=s.settings[k];else el.value=s.settings[k];saved[k]=s.settings[k]}}
 }catch(e){$('info').textContent='connection lost'}}
 tick();setInterval(tick,1000);
 </script></body></html>"""

@@ -144,8 +144,17 @@ def test_settings_post_saves_and_applies(client):
     assert status == 200, body
     assert 'max_step = 20000' in client.config.read_text()
     assert body['restart_needed'] is True              # name/max_step/start need a restart
+    assert client.en.value() == 0                      # hold_when_idle=on enables driver immediately
     client.post('/control/move', {'position': '50001'})
     assert client.timer.freq == 400                    # speed applied live
+
+
+def test_settings_post_toggles_idle_hold_immediately(client):
+    off = {k: v for k, v in SETTINGS.items() if k != 'hold_when_idle'}
+    assert client.post('/control/settings', SETTINGS)[0] == 200
+    assert client.en.value() == 0 and client.stepper.enabled is True
+    assert client.post('/control/settings', off)[0] == 200
+    assert client.en.value() == 1 and client.stepper.enabled is False
 
 
 def test_settings_post_rejects_bad_values(client):
