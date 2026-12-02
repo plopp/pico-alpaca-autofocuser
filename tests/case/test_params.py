@@ -42,6 +42,12 @@ def test_outer_box():
     assert p.OUTER == (-2.0, -2.7, p.BOTTOM_Z, p.PLATE_X1, 52.7, p.LID_TOP_Z)
 
 
+def test_motor_travels_the_full_slot_between_floor_and_lid():
+    half = p.MOTOR_SLOT_TRAVEL / 2
+    assert p.MOTOR_BOTTOM_Z - half - p.FLOOR_Z >= p.MOTOR_CLEAR - 1e-9
+    assert p.LID_UNDER_Z - (p.MOTOR_BOTTOM_Z + p.MOTOR_SQUARE + half) >= p.MOTOR_CLEAR - 1e-9
+
+
 def test_positions_match_committed_board(board):
     fp = board['footprints']
     assert board['outline'] == [0.0, 0.0, 80.0, 50.0]

@@ -91,3 +91,39 @@ def test_board_stop_fins_rest_in_floor_notches(parts):
         assert parts['lid'].is_inside((p.BOARD_STOP_X[0] + 0.5, y, -p.BOARD_T / 2)), y   # in front of edge
         assert not parts['body'].is_inside((x_mid, y, p.FLOOR_Z - 1.0)), y    # notch is open
         assert parts['body'].is_inside((p.BOARD_STOP_X[1] + 0.6, y, p.FLOOR_Z - 1.0)), y  # notch wall
+
+
+def test_plate_outline_runs_on_from_the_body(parts):
+    """The plate's bottom edges are the body's: same section either side of the joint."""
+    from build123d import Vector
+    y0, y1, z0 = p.OUTER_Y[0], p.OUTER_Y[1], p.BOTTOM_Z
+    points = [(y0 + 0.3, z0 + 0.3, False), (y0 + 1.5, z0 + 0.3, False), (y0 + 2.8, z0 + 0.3, True),
+              (y0 + 0.5, z0 + 2.5, True), (y0 + 0.2, z0 + 1.5, False), (y1 - 0.5, z0 + 2.5, True),
+              (y1 - 1.5, z0 + 0.3, False)]
+    for y, z, solid in points:
+        in_body = parts['body'].is_inside(Vector(p.MOTOR_FACE_X - 1.0, y, z))
+        in_plate = parts['plate'].is_inside(Vector(MID_PLATE, y, z))
+        assert in_body == in_plate == solid, (y, z)
+
+
+HALF = p.MOTOR_SLOT_TRAVEL / 2
+
+
+@pytest.mark.parametrize('connector, dz', [('up', -HALF), ('up', HALF - p.CONNECTOR_OUT),
+                                           ('down', HALF), ('down', -HALF + p.CONNECTOR_OUT)])
+@pytest.mark.parametrize('length', [34.0, 48.0])
+def test_motor_travel_with_the_connector_up_or_down(parts, length, connector, dz):
+    """The connector takes the last CONNECTOR_OUT of the travel at the end it faces; flip the
+    motor to get that end back."""
+    motor = motor_envelope(length, dz, connector)
+    for name in ('body', 'lid'):
+        assert overlap(parts[name], motor) < EPS, (name, connector, dz)
+
+
+def test_motor_body_alone_travels_the_whole_slot(parts):
+    for dz in (-HALF, HALF):
+        motor = box(p.MOTOR_REAR_X, p.MOTOR_Y - p.MOTOR_SQUARE / 2, p.MOTOR_BOTTOM_Z + dz,
+                    p.MOTOR_FACE_X, p.MOTOR_Y + p.MOTOR_SQUARE / 2,
+                    p.MOTOR_BOTTOM_Z + p.MOTOR_SQUARE + dz)
+        for name in ('body', 'lid'):
+            assert overlap(parts[name], motor) < EPS, (name, dz)
