@@ -43,6 +43,11 @@ At power-up the LED blinks while joining Wi-Fi and stays on when connected. In N
 choose the focuser from the Alpaca devices list. Discovery only works when NINA's PC is on
 the same subnet as the Pico; otherwise add it manually by IP address, port 5555.
 
+**USB (Windows / NINA without Wi-Fi):** the Pico also speaks the **MoonLite** serial protocol
+over its USB COM port alongside Wi-Fi Alpaca. Plug it into Windows (no USB driver needed),
+install the free ASCOM MoonLite driver, select the Pico's `COM` port in NINA, and connect.
+MoonLite uses 16-bit positions (`0..65535`), so set `max_step = 65535` if you use USB.
+
 **Position:** the focuser has no encoder. Every power-up it reports the middle of the
 range (50000 of 0–100000 by default), so set focus roughly by hand before powering on.
 
