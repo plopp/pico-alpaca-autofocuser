@@ -79,6 +79,13 @@ class Stepper:
             raise ValueError('target out of range')
         was_running = self._running
         if was_running:
+            delta_from_start = target - self._position
+            if (delta_from_start * self._dir_sign > 0
+                    and hasattr(self._pulser, 'retarget')
+                    and self._pulser.retarget(abs(delta_from_start), self._freq)):
+                self._target = target
+                self._release = release
+                return
             self._stop_motion()
         delta = target - self._position
         self._target = target

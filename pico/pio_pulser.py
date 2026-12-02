@@ -39,46 +39,72 @@ def _isqrt(n):
     return x
 
 
-def build_ramp(total_steps, cruise_freq, start_speed=START_SPEED, accel=ACCEL):
-    """Build [(count, word), ...] for a smooth trapezoidal (or triangular) move."""
+def _speed_of(word):
+    return SM_HZ // ((word >> 10) + OVERHEAD)
+
+
+def _ramp_stages(v_from, v_to, max_steps, accel):
+    """Build [(count, word), ...] accelerating from v_from up to v_to within max_steps."""
+    stages = []
+    if v_to <= v_from or max_steps <= 0:
+        return stages
+    v0_sq = v_from * v_from
+    a2 = 2 * accel
+    k = 0
+    while k < max_steps:
+        v = _isqrt(v0_sq + a2 * k)
+        if v >= v_to:
+            break
+        n = max(1, v * STAGE_MS // 1000)
+        if k + n > max_steps:
+            n = max_steps - k
+        v_mid = min(v_to, _isqrt(v0_sq + a2 * (k + n // 2)))
+        stages.append((n, _pack(n, _delay_for(v_mid))))
+        k += n
+    return stages
+
+
+def build_ramp(total_steps, cruise_freq, start_speed=START_SPEED,
+               end_speed=START_SPEED, accel=ACCEL):
+    """Build [(count, word), ...] for a smooth move from start_speed to end_speed."""
     if total_steps <= 0:
         return []
     vmax = max(10, int(cruise_freq))
-    v0 = min(start_speed, vmax)
+    v_start = max(10, min(int(start_speed), vmax))
+    v_end = max(10, min(int(end_speed), vmax))
+    a2 = 2 * accel
 
-    # Ramp-up stages: v(k) = sqrt(v0^2 + 2*a*k), stopping cleanly within half the move
-    up = []
-    if vmax > v0 and total_steps >= 2:
-        half = total_steps // 2
-        v0_sq = v0 * v0
-        a2 = 2 * accel
-        k = 0
-        while k < half:
-            v = _isqrt(v0_sq + a2 * k)
-            if v >= vmax:
-                break
-            n = max(1, v * STAGE_MS // 1000)
-            if k + n > half:
-                n = half - k
-            v_mid = min(vmax, _isqrt(v0_sq + a2 * (k + n // 2)))
-            up.append((n, _pack(n, _delay_for(v_mid))))
-            k += n
+    # Peak speed reachable so d_up + d_dn <= total_steps
+    v_peak = min(vmax, _isqrt((a2 * total_steps + v_start * v_start + v_end * v_end) // 2))
+    v_peak = max(v_peak, min(v_start, v_end))
 
-    ramp_steps = sum(n for n, _ in up)
-    cruise_steps = total_steps - 2 * ramp_steps
+    max_up = max(0, (v_peak * v_peak - v_start * v_start + a2 - 1) // a2)
+    max_dn = max(0, (v_peak * v_peak - v_end * v_end + a2 - 1) // a2)
+    if max_up + max_dn > total_steps:
+        if max_up == 0:
+            max_dn = total_steps
+        elif max_dn == 0:
+            max_up = total_steps
+        else:
+            max_up = total_steps * max_up // (max_up + max_dn)
+            max_dn = total_steps - max_up
+
+    up = _ramp_stages(v_start, v_peak, max_up, accel)
+    dn = list(reversed(_ramp_stages(v_end, v_peak, max_dn, accel)))
+
+    up_steps = sum(n for n, _ in up)
+    dn_steps = sum(n for n, _ in dn)
+    cruise_steps = total_steps - up_steps - dn_steps
 
     segs = list(up)
     if cruise_steps > 0:
-        d = _delay_for(vmax)
+        d = _delay_for(v_peak)
         rem = cruise_steps
         while rem > 0:
             n = MAX_SEG_STEPS if rem > MAX_SEG_STEPS else rem
             segs.append((n, _pack(n, d)))
             rem -= n
-
-    # Symmetric ramp-down
-    for item in reversed(up):
-        segs.append(item)
+    segs.extend(dn)
     return segs
 
 
@@ -176,6 +202,43 @@ class PioPulser:
         self._active = True
         self._fill()
         sm.active(1)
+
+    def retarget(self, new_total, freq):
+        """Extend or shorten the current move in-flight without slowing down.
+
+        Keeps segments already in the PIO TX FIFO untouched and replans only the
+        remaining unpushed tail starting from the current speed. Returns False if
+        the move has already committed past new_total (or already pushed the end
+        sentinel), in which case the caller falls back to stop() + start().
+        """
+        if not self._active:
+            return False
+        pushed = self._pushed
+        n_segs = len(self._counts)
+        if pushed <= 0 or pushed > n_segs:
+            return False                        # sentinel already in FIFO
+        committed = self._cum[pushed - 1]
+        if new_total <= committed:
+            return False
+        v_cur = _speed_of(self._words[pushed - 1])
+        tail = build_ramp(new_total - committed, freq,
+                          start_speed=v_cur, end_speed=START_SPEED)
+        counts = self._counts[:pushed]
+        words = self._words[:pushed]
+        cum = self._cum[:pushed]
+        acc = committed
+        for c, w in tail:
+            counts.append(c)
+            words.append(w)
+            acc += c
+            cum.append(acc)
+        words.append(0)
+        self._total = new_total
+        self._counts = counts
+        self._words = words
+        self._cum = cum
+        self._fill()
+        return True
 
     def steps_done(self):
         if not self._active:

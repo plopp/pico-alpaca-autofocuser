@@ -53,3 +53,50 @@ def test_single_step_move():
     segs = build_ramp(1, cruise_freq=800)
     assert len(segs) == 1
     assert segs[0][0] == 1
+
+
+def test_retarget_from_cruise_keeps_full_speed():
+    segs = build_ramp(1000, cruise_freq=800, start_speed=800, end_speed=START_SPEED)
+    speeds = [speed_of(w) for _, w in segs]
+    assert sum(c for c, _ in segs) == 1000
+    assert speeds[0] == pytest.approx(800, rel=0.01)      # no slowdown!
+    assert speeds[-1] == pytest.approx(START_SPEED, rel=0.15)
+
+
+def test_retarget_from_mid_ramp_continues_accelerating():
+    segs = build_ramp(1000, cruise_freq=800, start_speed=450, end_speed=START_SPEED)
+    speeds = [speed_of(w) for _, w in segs]
+    assert sum(c for c, _ in segs) == 1000
+    assert speeds[0] >= 445                               # never dips below current speed
+    assert max(speeds) == pytest.approx(800, rel=0.01)
+    assert speeds[-1] == pytest.approx(START_SPEED, rel=0.15)
+
+
+def test_stepper_retarget_same_direction_does_not_stop():
+    from conftest import FakePin, FakePulser
+    from stepper import Stepper
+
+    class RetargetPulser(FakePulser):
+        def __init__(self):
+            super().__init__()
+            self.retargets = []
+            self.stops = 0
+
+        def retarget(self, new_total, freq):
+            self.retargets.append((new_total, freq))
+            self._total = new_total
+            return True
+
+        def stop(self):
+            self.stops += 1
+            return super().stop()
+
+    p = RetargetPulser()
+    s = Stepper(p, FakePin(), FakePin(), 800, 50000, 100000)
+    s.move_to(51000)
+    p.tick(300)
+    s.move_to(52000)
+    assert p.stops == 0
+    assert p.retargets == [(2000, 800)]
+    p.tick(2000)
+    assert s.position == 52000 and not s.is_moving
