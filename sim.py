@@ -29,27 +29,35 @@ class SimPin:
         self._value = v
 
 
-class ThreadTimer:
-    """machine.Timer look-alike that calls the callback from a thread."""
-
-    PERIODIC = 1
+class SimPulser:
+    """PioPulser look-alike that emits steps from a background thread."""
 
     def __init__(self):
         self._generation = 0
+        self._done = 0
 
-    def init(self, mode=None, freq=1, callback=None):
+    def start(self, steps, freq, on_done=None):
         self._generation += 1
         generation = self._generation
+        self._done = 0
 
         def run():
-            while self._generation == generation:
-                callback(self)
+            for _ in range(steps):
                 time.sleep(1.0 / freq)
+                if self._generation != generation:
+                    return
+                self._done += 1
+            if self._generation == generation and on_done is not None:
+                on_done()
 
         threading.Thread(target=run, daemon=True).start()
 
-    def deinit(self):
+    def steps_done(self):
+        return self._done
+
+    def stop(self):
         self._generation += 1
+        return self._done
 
 
 class SimSensor:
@@ -63,7 +71,7 @@ class SimSensor:
 def main():
     settings = load_settings(os.path.join(PICO_DIR, 'config.toml'), os.devnull)
     port = int(sys.argv[1]) if len(sys.argv) > 1 else settings['port']
-    stepper = Stepper(SimPin(), SimPin(), SimPin(1), ThreadTimer(),
+    stepper = Stepper(SimPulser(), SimPin(), SimPin(1),
                       settings['steps_per_sec'], settings['start_position'],
                       settings['max_step'], settings['reverse'],
                       settings['hold_when_idle'])

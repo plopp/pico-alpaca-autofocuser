@@ -19,29 +19,41 @@ class FakePin:
         self.history.append(self._value)
 
 
-class FakeTimer:
-    """Stands in for machine.Timer; the test advances it with tick()."""
-
-    PERIODIC = 1
+class FakePulser:
+    """Stands in for PioPulser; the test advances it with tick()."""
 
     def __init__(self):
         self.running = False
         self.freq = None
-        self._callback = None
+        self.pulses = 0
+        self._total = 0
+        self._done = 0
+        self._on_done = None
 
-    def init(self, mode=None, freq=None, callback=None):
+    def start(self, steps, freq, on_done=None):
         self.running = True
         self.freq = freq
-        self._callback = callback
+        self._total = steps
+        self._done = 0
+        self._on_done = on_done
 
-    def deinit(self):
+    def steps_done(self):
+        return self._done
+
+    def stop(self):
         self.running = False
+        return self._done
 
     def tick(self, n=1):
         for _ in range(n):
             if not self.running:
                 return
-            self._callback(self)
+            self._done += 1
+            self.pulses += 1
+            if self._done >= self._total:
+                self.running = False
+                if self._on_done is not None:
+                    self._on_done()
 
 
 # ---------------------------------------------------------------------------
@@ -114,8 +126,8 @@ def client(tmp_path):
     from stepper import Stepper
 
     settings = load_settings(str(tmp_path / 'none.toml'), str(tmp_path / 'none.toml'))
-    timer, en = FakeTimer(), FakePin()
-    stepper = Stepper(FakePin(), FakePin(), en, timer, settings['steps_per_sec'],
+    timer, en = FakePulser(), FakePin()
+    stepper = Stepper(timer, FakePin(), en, settings['steps_per_sec'],
                       settings['start_position'], settings['max_step'],
                       settings['reverse'], settings['hold_when_idle'])
     from state import FocuserState

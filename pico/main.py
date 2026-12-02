@@ -7,10 +7,11 @@ import time
 
 import machine
 import network
-from machine import Pin, Timer
+from machine import Pin
 
 from alpaca import create_app
 from discovery import run_discovery
+from pio_pulser import PioPulser
 from settings import load_settings
 from state import FocuserState
 from stepper import Stepper
@@ -66,10 +67,9 @@ async def serve(app, port, wlan, settings, led, sensor=None):
 
 
 def make_stepper(settings):
-    return Stepper(Pin(settings['step_pin'], Pin.OUT, value=0),
+    return Stepper(PioPulser(settings['step_pin']),
                    Pin(settings['dir_pin'], Pin.OUT, value=0),
                    Pin(settings['en_pin'], Pin.OUT, value=1),
-                   Timer(-1),
                    settings['steps_per_sec'], settings['start_position'],
                    settings['max_step'], settings['reverse'],
                    settings['hold_when_idle'])

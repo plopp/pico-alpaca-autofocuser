@@ -1,31 +1,33 @@
-"""Timer-driven stepper for a STEP/DIR/EN driver (TMC2209).
+"""Hardware-timed stepper for a STEP/DIR/EN driver (TMC2209).
 
-A periodic timer calls _tick() at steps_per_sec. Each tick moves one step
-toward the target, so the caller (the HTTP server) never blocks. Pins and the
-timer are passed in, so this runs on the desktop with fakes for testing.
+A pulser (PioPulser on the Pico) generates the STEP pulses in hardware so HTTP
+requests, Wi-Fi and garbage collection cannot cause jitter. Pins and the pulser
+are passed in, so the same code runs on the desktop with fakes for testing.
 """
 
 
 class Stepper:
-    def __init__(self, step_pin, dir_pin, en_pin, timer, steps_per_sec,
+    def __init__(self, pulser, dir_pin, en_pin, steps_per_sec,
                  start_position, max_step, reverse=False, hold_when_idle=True):
-        self._step = step_pin
+        self._pulser = pulser
         self._dir = dir_pin
         self._en = en_pin
-        self._timer = timer
         self._freq = steps_per_sec
         self._max_step = max_step
         self._reverse = reverse
         self._hold = hold_when_idle
-        self._position = start_position
+        self._position = start_position   # committed position (move start while moving)
         self._target = start_position
+        self._dir_sign = 0                # +1 or -1 while moving
         self._running = False
         self._enabled = False
-        self._release = False       # switch the driver off when the current move ends
-        self._en.value(1)           # Active low: start with the driver off
+        self._release = False             # switch the driver off when the current move ends
+        self._en.value(1)                 # Active low: start with the driver off
 
     @property
     def position(self):
+        if self._running:
+            return self._position + self._dir_sign * self._pulser.steps_done()
         return self._position
 
     @property
@@ -75,40 +77,45 @@ class Stepper:
         (used for manual moves while no client holds the focuser)."""
         if target < 0 or target > self._max_step:
             raise ValueError('target out of range')
-        # Arm the switch-off only for a move that actually happens
-        self._release = release and (self._running or target != self._position)
+        was_running = self._running
+        if was_running:
+            self._stop_motion()
+        delta = target - self._position
         self._target = target
-        if not self._running and target != self._position:
-            if not self._enabled:       # hold_when_idle=False switched it off
-                self.enable()
-            self._running = True
-            self._timer.init(mode=self._timer.PERIODIC, freq=self._freq,
-                             callback=self._tick)
+        if delta == 0:
+            if was_running and (release or not self._hold):
+                self._switch_off()
+            return
+        self._release = release
+        if not self._enabled:             # hold_when_idle=False switched it off
+            self.enable()
+        up = delta > 0
+        self._dir_sign = 1 if up else -1
+        self._dir.value(1 if up != self._reverse else 0)
+        self._running = True
+        self._pulser.start(abs(delta), self._freq, self._on_done)
 
     def halt(self):
-        self._timer.deinit()
-        self._running = False
+        if self._running:
+            self._stop_motion()
         self._target = self._position
         if self._release:
+            self._switch_off()
+
+    def _stop_motion(self):
+        self._running = False
+        done = self._pulser.stop()
+        self._position += self._dir_sign * done
+
+    def _on_done(self):
+        if not self._running:
+            return
+        self._position = self._target
+        self._running = False
+        if self._release or not self._hold:
             self._switch_off()
 
     def _switch_off(self):
         self._en.value(1)
         self._enabled = False
         self._release = False
-
-    def _tick(self, t=None):
-        delta = self._target - self._position
-        if delta == 0:
-            self._timer.deinit()
-            self._running = False
-            if self._release or not self._hold:
-                self._switch_off()
-            return
-        up = delta > 0
-        self._dir.value(1 if up != self._reverse else 0)
-        self._step.value(1)
-        self._step.value(0)
-        self._position += 1 if up else -1
-        if self._position == self._target:
-            self._tick()

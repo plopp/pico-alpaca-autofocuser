@@ -1,19 +1,19 @@
 import pytest
 
-from conftest import FakePin, FakeTimer
+from conftest import FakePin, FakePulser
 from stepper import Stepper
 
 
 def make(**kw):
-    step, dirp, en, timer = FakePin(), FakePin(), FakePin(), FakeTimer()
+    pulser, dirp, en = FakePulser(), FakePin(), FakePin()
     args = dict(steps_per_sec=800, start_position=50000, max_step=100000)
     args.update(kw)
-    s = Stepper(step, dirp, en, timer, **args)
-    return s, step, dirp, en, timer
+    s = Stepper(pulser, dirp, en, **args)
+    return s, pulser, dirp, en, pulser
 
 
-def rising_edges(pin):
-    return sum(1 for a, b in zip([0] + pin.history, pin.history) if a == 0 and b == 1)
+def rising_edges(pulser):
+    return pulser.pulses
 
 
 def test_starts_disabled_at_start_position():
@@ -126,7 +126,7 @@ def test_set_position():
     s, step, dirp, en, timer = make()
     s.set_position(1234)
     assert (s.position, s.target) == (1234, 1234)
-    assert step.history == [] and timer.running is False
+    assert step.pulses == 0 and timer.running is False
 
 
 def test_set_position_refused_while_moving():
