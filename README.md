@@ -106,3 +106,8 @@ ASCOM Conform Universal 4.5.3:
 python3 -m pytest tests -q   # tests on the PC with simulated hardware
 python3 sim.py               # run the server on the PC with a simulated motor
 ```
+
+## License
+
+- **Firmware & software (`pico/`, `tests/`, `tools/`, `sim.py`):** [MIT License](LICENSE)
+- **Carrier PCB (`hardware/`) and 3D-printed case (`case/`):** [CC BY-NC-SA 4.0](hardware/LICENSE) (non-commercial; contact the author for commercial licensing)
