@@ -214,3 +214,7 @@ secret.toml
 hardware/kicad/*-backups/
 fp-info-cache
 case/out/
+
+# Local test tools
+tools/conformu*
+ascom/
