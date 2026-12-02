@@ -50,7 +50,7 @@ range (50000 of 0–100000 by default), so set focus roughly by hand before powe
 
 Open `http://<pico-ip>:5555/setup` in a browser (phone or laptop). You can:
 - see the live position and temperature
-- jog ±10 / 100 / 1000 steps, move to a position, or halt
+- jog ±1 / 10 / 100 / 1000 steps, move to a position, or halt
 - reset the position to the start value (50000) without moving
 - change the basic settings: name, range, start position, speed, direction, hold when idle
 

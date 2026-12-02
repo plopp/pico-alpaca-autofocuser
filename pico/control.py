@@ -11,7 +11,7 @@ except ImportError:          # pragma: no cover
 from settings import EDITABLE, save_settings, validate_settings
 
 LIVE = ('steps_per_sec', 'reverse', 'hold_when_idle')        # applied without a restart
-JOG_STEPS = (-1000, -100, -10, 10, 100, 1000)
+JOG_STEPS = (-1000, -100, -10, -1, 1, 10, 100, 1000)
 
 
 def _form(req):

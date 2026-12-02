@@ -186,7 +186,8 @@ def test_device_name_is_escaped_in_page(client):
     body = client.get('/setup')[1]
     assert '<script>x()' not in body
     assert '&lt;/title&gt;' in body
-    assert body.count('onclick="jog(') == 6          # @JOG@ in the name isn't expanded
+    assert body.count('onclick="jog(') == 8          # @JOG@ in the name isn't expanded
+    assert 'onclick="jog(-1)">-1<' in body and 'onclick="jog(1)">+1<' in body
 
 
 def test_restart_stops_the_motor_first(client):
