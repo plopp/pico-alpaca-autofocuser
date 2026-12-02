@@ -87,6 +87,24 @@ def main_module(monkeypatch):
 
     network.WLAN = WLAN
 
+    pio_pulser = types.ModuleType('pio_pulser')
+
+    class PioPulser:
+        def __init__(self, step_pin, sm_id=0):
+            events.append(('pulser', step_pin))
+
+        def start(self, steps, freq, on_done=None):
+            pass
+
+        def steps_done(self):
+            return 0
+
+        def stop(self):
+            return 0
+
+    pio_pulser.PioPulser = PioPulser
+
+    monkeypatch.setitem(sys.modules, 'pio_pulser', pio_pulser)
     monkeypatch.setitem(sys.modules, 'machine', machine)
     monkeypatch.setitem(sys.modules, 'network', network)
     sys.modules.pop('main', None)

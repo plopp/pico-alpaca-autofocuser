@@ -7,10 +7,12 @@ import time
 
 import machine
 import network
-from machine import Pin, Timer
+from machine import Pin
 
 from alpaca import create_app
 from discovery import run_discovery
+from moonlite import run_moonlite
+from pio_pulser import PioPulser
 from settings import load_settings
 from state import FocuserState
 from stepper import Stepper
@@ -56,8 +58,10 @@ async def wifi_watchdog(wlan, settings, led, interval=WIFI_CHECK_S):
             print('[main] Wi-Fi watchdog error:', repr(e))
 
 
-async def serve(app, port, wlan, settings, led, sensor=None):
+async def serve(app, port, wlan, settings, led, sensor=None, stepper=None):
     tasks = [app.start_server(host='0.0.0.0', port=port), run_discovery(port)]
+    if stepper is not None:
+        tasks.append(run_moonlite(stepper, settings['max_step'], sensor))
     if sensor is not None:
         tasks.append(sensor.poll_forever())
     if wlan is not None:
@@ -66,10 +70,9 @@ async def serve(app, port, wlan, settings, led, sensor=None):
 
 
 def make_stepper(settings):
-    return Stepper(Pin(settings['step_pin'], Pin.OUT, value=0),
+    return Stepper(PioPulser(settings['step_pin']),
                    Pin(settings['dir_pin'], Pin.OUT, value=0),
                    Pin(settings['en_pin'], Pin.OUT, value=1),
-                   Timer(-1),
                    settings['steps_per_sec'], settings['start_position'],
                    settings['max_step'], settings['reverse'],
                    settings['hold_when_idle'])
@@ -111,7 +114,7 @@ def main():
     app = create_app(stepper, settings, unique_id(), ip, state=state)
     print('[main] Alpaca focuser on port {}'.format(settings['port']))
     try:
-        asyncio.run(serve(app, settings['port'], wlan, settings, led, sensor))
+        asyncio.run(serve(app, settings['port'], wlan, settings, led, sensor, stepper))
     except KeyboardInterrupt:            # Ctrl-C from the REPL: stop, don't reset
         stepper.disable()
         raise

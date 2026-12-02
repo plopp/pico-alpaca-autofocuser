@@ -134,3 +134,47 @@ def test_insert_holes_keep_apart():
             dx = (p.MOTOR_FACE_X - p.INSERT_DEPTH) - (x + r)     # lid hole to plate hole, in x
             dz = (p.LID_UNDER_Z - p.INSERT_DEPTH) - (pz + r)     # and in z
             assert max(dx, dz) >= 1.5 or (dx >= 1.0 and dz >= 0.5), (x, y, pz)
+
+
+def test_insert_holes_are_sized_from_the_od():
+    """Notation is thread x length x OD: 1/4"-20 x 12.7 x 8 and M5 x 10 x 7. Each hole is
+    0.5 mm under the OD and as deep as the insert is long."""
+    assert (p.CAM_INSERT_D, p.CAM_INSERT_LEN) == (8.0 - 0.5, 12.7)
+    assert (p.INSERT5_D, p.INSERT5_DEPTH) == (7.0 - 0.5, 10.0)
+
+
+@pytest.mark.parametrize('x', p.INSERT5_X)
+def test_m5_insert_hole_full_depth(part, x):
+    assert not part.is_inside(Vector(x, p.MOTOR_Y, p.BOTTOM_Z + p.INSERT5_DEPTH - 0.3))
+    assert part.is_inside(Vector(x, p.MOTOR_Y, p.BOTTOM_Z + p.INSERT5_DEPTH + 0.5))
+    assert part.is_inside(Vector(x + p.INSERT5_D / 2 + 0.5, p.MOTOR_Y, p.BOTTOM_Z + 1.0))
+
+
+def test_bottom_edges_rounded_and_print_without_overhang(part):
+    """Round down to 45°, then a 45° chamfer to the bed: nothing outside that line."""
+    r, y0, z0 = p.EDGE_R, p.OUTER_Y[0], p.BOTTOM_Z
+    assert not part.is_inside(Vector(60.0, y0 + 0.3, z0 + 0.3))             # corner gone
+    assert part.is_inside(Vector(60.0, y0 + 0.3, z0 + r + 0.5))             # side wall above it
+    assert part.is_inside(Vector(60.0, y0 + p.EDGE_FOOT + 0.3, z0 + 0.3))   # bottom face starts
+    assert not part.is_inside(Vector(60.0, y0 + p.EDGE_FOOT - 0.3, z0 + 0.1))
+    for y in (y0 + 0.2, p.OUTER_Y[1] - 0.2):
+        assert not part.is_inside(Vector(60.0, y, z0 + 0.5))
+
+
+def test_bars_tie_the_walls_and_print_without_support(part):
+    top = p.LID_UNDER_Z
+    for x in p.BAR_XS:
+        ym = (p.INNER_Y[0] + p.INNER_Y[1]) / 2
+        assert part.is_inside(Vector(x, ym, top - p.BAR_T / 2))                  # mid-span
+        assert not part.is_inside(Vector(x, ym, top - p.BAR_T - 0.5))
+        low = top - p.BAR_T - (ym - p.INNER_Y[0])                                 # at the walls
+        for d in (5.0, 15.0):                                                    # 45° underside
+            assert part.is_inside(Vector(x, p.INNER_Y[0] + d, low + d + 0.5))
+            assert not part.is_inside(Vector(x, p.INNER_Y[0] + d, low + d - 0.5))
+            assert not part.is_inside(Vector(x, p.INNER_Y[1] - d, low + d - 0.5))
+
+
+def test_bars_leave_the_pot_and_the_motor_open():
+    for x in p.BAR_XS:
+        assert x + p.BAR_W / 2 < 63.0 or x - p.BAR_W / 2 > p.BOARD_L
+        assert x + p.BAR_W / 2 < p.MOTOR_REAR_X

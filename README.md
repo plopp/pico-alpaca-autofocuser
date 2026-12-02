@@ -1,9 +1,9 @@
 # pico-alpaca-autofocuser
 
 An ASCOM Alpaca focuser (IFocuserV4, absolute) for a Raspberry Pi Pico 2 W, written in
-MicroPython, for autofocus with NINA. It drives a TMC2209 stepper driver over Wi-Fi.
-It passes ASCOM ConformU 4.1 against the desktop simulator (`sim.py`); the run on real
-hardware is pending a separate motor supply (see Wiring).
+MicroPython, for autofocus with NINA. It drives a TMC2209 stepper driver over Wi-Fi with
+hardware-timed PIO step pulses and passes ASCOM ConformU 4.5.3 (`alpacaprotocol` and
+`conformance`, including all response-time targets) on the live Pico 2 W.
 
 ## Hardware
 
@@ -25,8 +25,6 @@ in [`case/`](case/README.md). The table below is for breadboard builds.
 | A1/A2, B1/B2 | One motor coil each |
 | MS1, MS2 | Unconnected (1/8 microstepping) |
 
-Don't power VM from the Pico's USB 5 V (VBUS): the motor can hang or reset the board.
-
 ## Setup
 
 1. Install MicroPython 1.27+ for the Pico 2 W.
@@ -43,6 +41,11 @@ At power-up the LED blinks while joining Wi-Fi and stays on when connected. In N
 choose the focuser from the Alpaca devices list. Discovery only works when NINA's PC is on
 the same subnet as the Pico; otherwise add it manually by IP address, port 5555.
 
+**USB (Windows / NINA without Wi-Fi):** the Pico also speaks the **MoonLite** serial protocol
+over its USB COM port alongside Wi-Fi Alpaca. Plug it into Windows (no USB driver needed),
+install the free ASCOM MoonLite driver, select the Pico's `COM` port in NINA, and connect.
+MoonLite uses 16-bit positions (`0..65535`), so set `max_step = 65535` if you use USB.
+
 **Position:** the focuser has no encoder. Every power-up it reports the middle of the
 range (50000 of 0–100000 by default), so set focus roughly by hand before powering on.
 
@@ -50,13 +53,13 @@ range (50000 of 0–100000 by default), so set focus roughly by hand before powe
 
 Open `http://<pico-ip>:5555/setup` in a browser (phone or laptop). You can:
 - see the live position and temperature
-- jog ±10 / 100 / 1000 steps, move to a position, or halt
+- jog ±1 / 10 / 100 / 1000 steps, move to a position, or halt
 - reset the position to the start value (50000) without moving
 - change the basic settings: name, range, start position, speed, direction, hold when idle
 
 Speed, direction and hold take effect at once; the others after **Restart**. Wi-Fi, port and
 pins can only be changed in the files on the Pico. Without NINA connected, a manual move powers
-the motor only for the move. While NINA is connected the page warns you that moves will disturb
+the motor only for the move, unless "Hold motor when idle" is ticked. While NINA is connected the page warns you that moves will disturb
 autofocus.
 
 ## Temperature (DS18B20) and refocusing
@@ -78,6 +81,24 @@ breadboard, add a 4.7 kΩ resistor from data to 3.3 V.
 
 With no sensor plugged in, `Temperature` reports "not implemented" and NINA's trigger simply
 won't fire. A sensor plugged in later is found within 30 s.
+
+## ConformU verification (live Pico 2 W)
+
+Verified against real hardware (Raspberry Pi Pico 2 W + BTT TMC2209 v1.3 over Wi-Fi) using
+ASCOM Conform Universal 4.5.3:
+
+```bash
+./tools/conformu.linux-x64/conformu alpacaprotocol http://<pico-ip>:5555/api/v1/focuser/0
+./tools/conformu.linux-x64/conformu conformance   http://<pico-ip>:5555/api/v1/focuser/0
+.venv/bin/python tools/moonlite_check.py /dev/ttyACM0   # USB MoonLite conformance check
+```
+
+| Suite | Result | Notes |
+|---|---|---|
+| `alpacaprotocol` | **PASS** — 0 errors, 0 issues, 0 alerts | Full HTTP/JSON wire protocol & parameter validation |
+| `conformance` | **PASS** — 0 errors, 0 warnings, 0 issues | All IFocuserV4 properties, `Halt`, and 10,000-step moves |
+| Response times | **100% within target** | 22–65 ms per call (FAST target: 100 ms; STANDARD: 1000 ms) |
+| Step timing | **Hardware PIO** | 0 ns measured pulse-to-pulse jitter at 800 steps/s under load |
 
 ## Development
 

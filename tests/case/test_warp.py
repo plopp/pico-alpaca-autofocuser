@@ -36,7 +36,7 @@ def test_lid_bed_contact_is_ribs_not_a_slab(printed):
 
 def test_underside_pockets_leave_rim_and_ribs():
     pockets = underside_pockets()
-    assert len(pockets) > 20
+    assert 3 <= len(pockets) <= 6           # a few large pockets, not a grid of small ones
     for pocket in pockets:
         bb = pocket.bounding_box()
         assert bb.min.X >= p.CAVITY_X[0] - 1e-6 and bb.max.X <= p.CAVITY_X[1] + 1e-6
@@ -88,3 +88,18 @@ def test_plate_boss_corners_have_no_notch():
     z_top = p.LID_TOP_Z - 0.5
     assert plate.is_inside(Vector(x_mid, p.OUTER_Y[0] + 0.5, z_top))
     assert plate.is_inside(Vector(x_mid, p.OUTER_Y[1] - 0.5, z_top))
+
+def test_underside_pockets_are_large_and_bridge_the_short_way():
+    """Few supports to place: each pocket is long, and its ceiling spans 15 mm or less."""
+    for pocket in underside_pockets():
+        bb = pocket.bounding_box()
+        width, length = sorted((bb.max.X - bb.min.X, bb.max.Y - bb.min.Y))
+        assert width <= 15.0 and length >= 25.0, bb
+
+
+def test_underside_pockets_clear_the_rounded_edges():
+    """The rim is WARP_EDGE wide on the bed, inboard of where the rounded edge meets it."""
+    for pocket in underside_pockets():
+        bb = pocket.bounding_box()
+        assert bb.min.Y >= p.OUTER_Y[0] + p.EDGE_FOOT + p.WARP_EDGE - 1e-6
+        assert bb.max.Y <= p.OUTER_Y[1] - p.EDGE_FOOT - p.WARP_EDGE + 1e-6

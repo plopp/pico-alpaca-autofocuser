@@ -686,21 +686,29 @@ class Response:
         self.complete()
 
         try:
-            # status code
+            # Coalesce status line + headers (+ non-streaming body) into a single write so
+            # lwIP/Nagle + TCP delayed ACK never add a ~200 ms stall between tiny packets.
             reason = self.reason if self.reason is not None else \
                 ('OK' if self.status_code == 200 else 'N/A')
-            await stream.awrite('HTTP/1.0 {status_code} {reason}\r\n'.format(
-                status_code=self.status_code, reason=reason).encode())
+            version = getattr(self, '_http_version', '1.0')
+            parts = ['HTTP/{version} {status_code} {reason}\r\n'.format(
+                version=version, status_code=self.status_code, reason=reason).encode()]
 
-            # headers
             for header, value in self.headers.items():
                 values = value if isinstance(value, list) else [value]
                 for value in values:
-                    await stream.awrite('{header}: {value}\r\n'.format(
+                    parts.append('{header}: {value}\r\n'.format(
                         header=header, value=value).encode())
-            await stream.awrite(b'\r\n')
+            parts.append(b'\r\n')
 
-            # body
+            if not self.is_head and isinstance(self.body, (bytes, str)):
+                parts.append(self.body.encode() if isinstance(self.body, str) else self.body)
+                await stream.awrite(b''.join(parts))
+                return
+
+            await stream.awrite(b''.join(parts))
+
+            # streaming body
             if not self.is_head:
                 iter = self.body_iter()
                 async for body in iter:
@@ -1400,32 +1408,58 @@ class Microdot:
         return {'Allow': ', '.join(allow)}
 
     async def handle_request(self, reader, writer):
-        req = None
+        first = True
         try:
-            req = await Request.create(self, reader, writer,
-                                       writer.get_extra_info('peername'))
-        except OSError as exc:  # pragma: no cover
-            if exc.errno in MUTED_SOCKET_ERRORS:
-                pass
-            else:
-                raise
-        except Exception as exc:  # pragma: no cover
-            print_exception(exc)
+            while True:
+                req = None
+                try:
+                    coro = Request.create(self, reader, writer,
+                                          writer.get_extra_info('peername'))
+                    req = await (coro if first else asyncio.wait_for(coro, 30))
+                except OSError as exc:  # pragma: no cover
+                    if exc.errno in MUTED_SOCKET_ERRORS:
+                        break
+                    raise
+                except Exception as exc:  # pragma: no cover
+                    if not first:
+                        break
+                    print_exception(exc)
 
-        res = await self.dispatch_request(req)
-        try:
-            if res != Response.already_handled:  # pragma: no branch
-                await res.write(writer)
-            await writer.aclose()
-        except OSError as exc:  # pragma: no cover
-            if exc.errno in MUTED_SOCKET_ERRORS:
-                pass
-            else:
-                raise
-        if self.debug and req:  # pragma: no cover
-            print('{method} {path} {status_code}'.format(
-                method=req.method, path=req.path,
-                status_code=res.status_code))
+                if req is None and not first:
+                    break
+                first = False
+
+                res = await self.dispatch_request(req)
+                is_11 = req is not None and req.http_version == '1.1'
+                keep_alive = (
+                    is_11
+                    and res != Response.already_handled
+                    and req.headers.get('Connection', '').lower() != 'close'
+                    and (req.stream is None or not req.headers.get('Content-Length'))
+                    and isinstance(res.body, (bytes, str))
+                )
+                try:
+                    if res != Response.already_handled:  # pragma: no branch
+                        if is_11:
+                            res._http_version = '1.1'
+                            res.headers['Connection'] = 'keep-alive' if keep_alive else 'close'
+                        await res.write(writer)
+                except OSError as exc:  # pragma: no cover
+                    if exc.errno in MUTED_SOCKET_ERRORS:
+                        break
+                    raise
+                if self.debug and req:  # pragma: no cover
+                    print('{method} {path} {status_code}'.format(
+                        method=req.method, path=req.path,
+                        status_code=res.status_code))
+                if not keep_alive:
+                    break
+        finally:
+            try:
+                await writer.aclose()
+            except OSError as exc:  # pragma: no cover
+                if exc.errno not in MUTED_SOCKET_ERRORS:
+                    raise
 
     def get_request_handlers(self, req, attr, local_first=True):
         handlers = getattr(self, attr + '_handlers')

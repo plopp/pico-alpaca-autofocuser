@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      CONFORMU_VERSION: 4.5.3
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install test dependencies
+        run: pip install pytest pyserial
+
+      - name: Run unit tests
+        run: pytest tests -q --ignore=tests/case --ignore=tests/hardware
+
+      - name: Cache ConformU
+        id: cache-conformu
+        uses: actions/cache@v4
+        with:
+          path: /tmp/conformu
+          key: conformu-linux-x64-${{ env.CONFORMU_VERSION }}
+
+      - name: Download ConformU
+        if: steps.cache-conformu.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/conformu
+          curl -fSL "https://github.com/ASCOMInitiative/ConformU/releases/download/v${CONFORMU_VERSION}/conformu.${CONFORMU_VERSION}.linux-x64.tar.gz" \
+            | tar -xz -C /tmp/conformu
+
+      - name: Run Alpaca (ConformU) and MoonLite conformance against sim.py
+        run: |
+          python3 sim.py 5555 > /tmp/sim.log 2>&1 &
+          SIM_PID=$!
+          trap "kill $SIM_PID 2>/dev/null || true" EXIT
+
+          for _ in $(seq 1 30); do
+            curl -sf http://localhost:5555/api/v1/focuser/0/interfaceversion >/dev/null && break
+            sleep 0.2
+          done
+          cat /tmp/sim.log
+
+          echo "=== ConformU: alpacaprotocol ==="
+          HOME=/tmp /tmp/conformu/conformu alpacaprotocol http://localhost:5555/api/v1/focuser/0
+
+          echo "=== ConformU: conformance ==="
+          HOME=/tmp /tmp/conformu/conformu conformance http://localhost:5555/api/v1/focuser/0
+
+          echo "=== MoonLite USB serial conformance ==="
+          TTY=$(awk '/MoonLite serial/{print $NF}' /tmp/sim.log)
+          test -n "$TTY"
+          python3 tools/moonlite_check.py "$TTY"

@@ -109,10 +109,18 @@ def test_reset_refused_while_moving(client):
 
 
 def test_manual_move_when_disconnected_releases_driver(client):
+    client.state.settings['hold_when_idle'] = False
     client.post('/control/move', {'position': '50003'})
     assert client.en.value() == 0
     client.timer.tick(10)
     assert client.en.value() == 1
+
+
+def test_manual_move_when_disconnected_holds_if_hold_ticked(client):
+    client.state.settings['hold_when_idle'] = True
+    client.post('/control/move', {'position': '50003'})
+    client.timer.tick(10)
+    assert client.en.value() == 0
 
 
 def test_manual_move_when_connected_keeps_hold(client):
@@ -178,7 +186,8 @@ def test_device_name_is_escaped_in_page(client):
     body = client.get('/setup')[1]
     assert '<script>x()' not in body
     assert '&lt;/title&gt;' in body
-    assert body.count('onclick="jog(') == 6          # @JOG@ in the name isn't expanded
+    assert body.count('onclick="jog(') == 8          # @JOG@ in the name isn't expanded
+    assert 'onclick="jog(-1)">-1<' in body and 'onclick="jog(1)">+1<' in body
 
 
 def test_restart_stops_the_motor_first(client):
