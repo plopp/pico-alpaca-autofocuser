@@ -34,14 +34,16 @@ MOUNT_DROP = 33.5                          # shaft axis to the M4 hole line
 MOUNT_PITCH = 18.0
 MOUNT_Z = SHAFT_Z - MOUNT_DROP             # 13.15
 MOUNT_YS = (MID_Y - MOUNT_PITCH / 2, MID_Y + MOUNT_PITCH / 2)
-M4_INSERT_D, M4_INSERT_DEPTH = 5.6, 6.5    # blind: M4 x 6 x 6 heat-set insert, 1.5 skin behind
+M4_INSERT_D, M4_INSERT_L = 5.6, 6.0       # front only: M4 x 6 x 6 heat-set insert, hole diameter, length
 
 # Outline
 OUTER_Y = (-5.5, 55.5)                     # 61 wide: INSERT_WALL round the corner inserts
-BOTTOM_Z = -13.7                           # floor: room round the bottom corner inserts
+BOTTOM_Z = -14.7                           # floor 9.3 thick: the bottom M5 holes stay blind
+BOTTOM_SKIN = 1.0                          # solid floor over the bottom M5 holes, under the board's
+                                           # pins: a too-long screw bottoms out here, not on the PCB
 LID_UNDER_Z = MOTOR_BOTTOM_Z + MOTOR_SQUARE + MOTOR_CLEAR     # 68.3
-LID_T = 8.0                                # takes the M4 accessory inserts
-LID_TOP_Z = LID_UNDER_Z + LID_T            # 71.3
+LID_T = 10.0                               # M3 inserts in its end faces, INSERT_WALL all round
+LID_TOP_Z = LID_UNDER_Z + LID_T            # 78.3
 CHAMFER = 2.0                              # long edges, 45 degrees
 END_CHAMFER = 1.2                          # edges of the two end faces
 
@@ -55,13 +57,32 @@ HEAD_D, HEAD_H = 5.5, 3.0                  # the DIN 912 M3 head
 HEX_AF, HEX_DEPTH = 2.5, 1.5
 CB_D, CB_DEPTH = 6.0, HEAD_H + 0.05        # head face a hair below the surface
 BODY_SCREW_L, MOTOR_SCREW_L, LID_SCREW_L = 10.0, 8.0, 10.0    # under the head
+# Every M3 insert hole is this much deeper than the insert, so a screw tip never meets the
+# plastic the insert pushes ahead of it. A tip that bottoms out jacks the insert away from the
+# hole floor and splits the layers there (V3's first print: vertical lid screws in the body).
+M3_HOLE_DEPTH = INSERT_DEPTH + 2.5
+M4_HOLE_DEPTH = M4_INSERT_L + 2.5          # deeper than the plate, so the hole runs through
 SCREW_Y = (-0.5, 50.5)                     # in the side walls, clear of the motor
 PLATE_SCREWS = [(y, z) for y in SCREW_Y for z in (-8.7, 62.0)]
-LID_SCREW_Y = SCREW_Y
 MID_X = (PLATE_X1 - REAR_WALL) / 2          # 43.15, middle of the case's length
-LID_SCREW_XS = (2 * MID_X - 68.0, 68.0)     # mirrored about the middle
-LID_SCREWS = [(x, y) for x in LID_SCREW_XS for y in LID_SCREW_Y]
-LID_BOSS_OUT_Y = 3.5                       # inner face of the lid insert bosses (motor at 3.85)
+# The lid sits between the front plate and a rear cap (the top of the body's rear end, as thick
+# as the plate) and is screwed to both along x: every screw then pulls along the printed layers
+# of the part it holds, never across them. Two M3 inserts in each end face of the lid.
+REAR_CAP_X1 = 2 * MID_X - MOTOR_FACE_X     # 6.0, the front plate's seam mirrored
+# Tongue and groove along both long seams: a rib under each long edge of the lid drops into a
+# groove in the top of the side wall, so the lid locates and closes with no see-through gap.
+# Printing: the groove prints open-topped in the body (floor down), the tongue prints last on the
+# lid (top down), so neither overhangs. 0.25 play a side covers FDM's usual +0.1..0.2 per wall;
+# the tongue's tip is chamfered so it finds the groove.
+GROOVE_W, GROOVE_D = 2.5, 2.0              # in the wall top, INSERT_WALL from the plate inserts
+TONGUE_W, TONGUE_H = 2.0, 1.8              # 0.2 under: the lid sits on the walls, not the tongue
+TONGUE_TIP = 0.4                           # 45 degree chamfer on both tip edges
+GROOVE_YS = (-1.4, BOARD_W + 1.4)          # middle of the wall between the shadow gap and the inside
+LID_FIT = 0.15                             # the lid's rear end clears the cap by this
+LID_X0 = REAR_CAP_X1 + LID_FIT
+LID_SCREW_Z = LID_UNDER_Z + LID_T / 2      # 73.3, middle of the lid
+LID_SCREWS = [(y, LID_SCREW_Z) for y in SCREW_Y]    # (y, z), the same at both ends
+LID_BOSS_OUT_Y = 3.5                       # inner face of the plate-screw bosses (motor at 3.85)
 BOSS_HALF = INSERT_D / 2 + INSERT_WALL      # 4: boss reach round a corner insert
 PLATE_BOSS_L = 9.0                          # along x, behind the front plate inserts
 
@@ -70,29 +91,33 @@ RING_ID, RING_OD, RING_DEPTH = 26.0, 30.0, 0.8
 
 # Styling: end-cap shadow grooves and cooling fins
 SHADOW_W, SHADOW_D = 1.2, 0.9
-# Shadow gaps: each lies wholly on the body (and the lid, for the front ring), the full
-# SHADOW_W wide, and ends exactly at the seam, so the seam is the back wall of the recess and a
-# slight mismatch between printed parts doesn't show. The lid and the front plate carry no gap
-# on the seam. Each gap has a mirror twin, which keeps the faces symmetric.
-SHADOW_XS = (2 * MID_X - MOTOR_FACE_X,                     # twin, near the rear (x of the gap's rear edge)
+# Shadow gaps: each lies wholly on the body and lid, the full SHADOW_W wide, and ends exactly at
+# a seam, so the seam is the back wall of the recess and a slight mismatch between printed parts
+# doesn't show. The front plate, the rear cap and the lid's long edges carry no gap on the seam.
+# The two rings round the case mirror each other, as do the two level gaps.
+SHADOW_XS = (REAR_CAP_X1,                                  # behind it the rear cap (x of the rear edge)
              MOTOR_FACE_X - SHADOW_W)                      # in front of it the front plate
 SHADOW_ZS = (BOTTOM_Z + LID_TOP_Z - LID_UNDER_Z,           # twin, near the bottom (z of the lower edge)
              LID_UNDER_Z - SHADOW_W)                       # under the lid (sides and rear)
 FIN_X = (2 * MID_X - 73.3, 73.3)
-SIDE_Z = (BOTTOM_Z + LID_TOP_Z) / 2        # 31.55: accessory holes on the side faces
+SIDE_Z = (BOTTOM_Z + LID_TOP_Z) / 2        # 32.3: accessory holes on the side faces
 FIN_ZS = tuple(SIDE_Z + s * d for s in (-1, 1) for d in (7.5, 11.5, 15.5))    # flat band between
 FIN_W, FIN_FLOOR_W, FIN_D = 2.6, 0.8, 0.9  # 45 degree flanks
 LID_FIN_YS = tuple(MID_Y + s * d for s in (-1, 1) for d in (9.0, 14.0, 19.0))
 
-# Accessory interface, the same on the top, bottom and both sides: two M4 inserts on the
+# Accessory interface, the same on the top, bottom and both sides: two M5 inserts on the
 # centre line of the face, 40 mm apart. The plates are in v3_mounts.py.
+ACC_INSERT_D, ACC_INSERT_L = 6.5, 8.0      # M5 x 8 x 7 heat-set insert: hole diameter, insert length
+ACC_HOLE_DEPTH = ACC_INSERT_L + 2.5        # 10.5: deeper than the side walls and the lid, so
+                                           # those holes run through to the inside
+ACC_BOTTOM_DEPTH = FLOOR_Z - BOTTOM_Z - BOTTOM_SKIN   # 8.3: blind, 0.3 past the insert
 ACC_PITCH = 40.0
 ACC_X = MID_X                              # the pair sits in the middle of every face
 ACC_XS = (ACC_X - ACC_PITCH / 2, ACC_X + ACC_PITCH / 2)
 ACC_BOSS_Y = 3.1                           # side inserts: inner face of their bosses
-ACC_BOSS_L, ACC_BOSS_H = 10.0, 10.0
+ACC_BOSS_L, ACC_BOSS_H = 11.0, 11.0         # INSERT_WALL round the 6.5 hole
 
 # Ventilation: one grille of upright slots along the top of the rear face (the USB end)
 GRILL_YS = tuple(MID_Y + (i - 4) * 4.0 for i in range(9))    # slot centres, y 9..41
 GRILL_W = 2.0                              # slot width, ends rounded
-GRILL_Z = (LID_UNDER_Z - 13.0, LID_UNDER_Z - 3.0)            # below the lid's shadow gap
+GRILL_Z = (LID_UNDER_Z - 17.0, LID_UNDER_Z - 7.0)            # below the rear cap's 45 degree underside

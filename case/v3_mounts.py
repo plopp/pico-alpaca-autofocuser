@@ -1,4 +1,4 @@
-"""Accessory plates for Case V3. Each bolts to any of the four long faces with two M4 cylinder
+"""Accessory plates for Case V3. Each bolts to any of the four long faces with two M5 cylinder
 heads, 40 mm apart, sunk flush.
 
 Plates are built in their own frame: x along the focuser (0 = middle of the hole pair), y across,
@@ -19,7 +19,7 @@ from case.parts import box, rod_z
 from case.v3_parts import rod_y
 
 LENGTH = 70.0
-SCREW_D, CB_D, CB_DEPTH = 4.5, 7.6, 4.05       # DIN 912 M4: head 7 x 4
+SCREW_D, CB_D, CB_DEPTH = 5.5, 9.0, 5.05       # DIN 912 M5: head 8.5 x 5
 
 # Male finder foot: outside width, height, included angle of the flanks. No official drawing
 # exists: owners measure male feet at 30 mm and shoes at 33.5-34 mm; V1's 8 mm height was too
@@ -28,7 +28,7 @@ FOOT_W, FOOT_H, FOOT_ANGLE = 30.0, 11.0, 60.0
 FOOT_NARROW = FOOT_W - 2 * FOOT_H * math.tan(math.radians(FOOT_ANGLE / 2))    # 17.3, case side
 # Female shoe
 SHOE_FIT = 0.4                                  # extra width of the slot over the foot
-SHOE_BASE, SHOE_W = 6.0, 44.0                   # floor under the slot; outside width
+SHOE_BASE, SHOE_W = 7.0, 44.0                   # floor under the slot (2 under the M5 heads); outside width
 SHOE_L = 50.0
 SHOE_H = SHOE_BASE + FOOT_H + SHOE_FIT / 2
 # Vixen and Arca profiles. NOT checked against a standard drawing: measure your saddle first.
@@ -45,7 +45,7 @@ def _extrude_profile(points, length) -> Part:
 
 
 def _screw_holes(top) -> list[Part]:
-    """Clearance and head counterbore for the two M4s; top = the face the heads sit under."""
+    """Clearance and head counterbore for the two M5s; top = the face the heads sit under."""
     holes = []
     for x in (-p.ACC_PITCH / 2, p.ACC_PITCH / 2):
         holes.append(rod_z(x, 0, SCREW_D, -1, top + 1))
@@ -85,9 +85,9 @@ def finder_shoe() -> Part:
                               (-mouth / 2, SHOE_H + 1), (-mouth / 2, SHOE_H)], SHOE_L + 2)
     # the 40 mm screws, heads sunk into the slot floor
     cuts = _screw_holes(SHOE_BASE)
-    # M4 thumbscrew from one side, in a heat-set insert, bearing on the foot's flank
+    # M5 thumbscrew from one side, in an M5 x 8 x 7 insert, bearing on the foot's flank
     z = SHOE_BASE + FOOT_H / 2 - 0.2          # keeps INSERT_WALL under the shoe's top
-    cuts.append(rod_y(0, z, p.M4_INSERT_D, SHOE_W / 2 - p.M4_INSERT_DEPTH, SHOE_W / 2 + 1))
+    cuts.append(rod_y(0, z, p.ACC_INSERT_D, SHOE_W / 2 - p.ACC_INSERT_L - 0.5, SHOE_W / 2 + 1))
     cuts.append(rod_y(0, z, SCREW_D, 0, SHOE_W / 2))
     return part - (Part() + cuts)
 
@@ -102,8 +102,8 @@ def quarter_inch() -> Part:
 
 MOUNTS = {'shoe_foot': shoe_foot, 'finder_shoe': finder_shoe, 'vixen': vixen, 'arca': arca,
           'quarter_inch': quarter_inch}
-# M4 screw length under the head: 4 to 5 mm into the 6.5 mm insert hole
-SCREW_LENGTHS = {'shoe_foot': 12, 'finder_shoe': 6, 'vixen': 12, 'arca': 10, 'quarter_inch': 10}
+# M5 screw length under the head: 5 to 6 mm into the 8 mm insert
+SCREW_LENGTHS = {'shoe_foot': 12, 'finder_shoe': 8, 'vixen': 12, 'arca': 10, 'quarter_inch': 10}
 FACES = ('top', 'bottom', 'left', 'right')
 
 

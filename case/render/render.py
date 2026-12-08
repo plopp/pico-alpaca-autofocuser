@@ -302,15 +302,15 @@ def exploded():
     def group(patterns, offset):
         objects.extend(load(n, offset) for n in names(*patterns))
 
-    group(['body', 'ins_lid*', 'ins_plate*', 'ins_left*', 'ins_right*', 'ins_bottom*', 'usb',
+    group(['body', 'ins_plate*', 'ins_left*', 'ins_right*', 'ins_bottom*', 'usb',
            'j1', 'j1pin', 'j3'], (0, 0, 0))
     group(['pcb', 'sockets', 'pico*', 'tmc', 'sink', 'c1', 'c1base', 'j2', 'j3body', 'reg',
            'fuse', 'smd'], (118, 0, 0))
-    group(['lid', 'ins_top*'], (0, 0, 58))
-    group(['screw08', 'screw09', 'screw10', 'screw11'], (0, 0, 88))
+    group(['lid', 'ins_top*', 'ins_lid*'], (0, 0, 58))
+    group(['screw10', 'screw11'], (-30, 0, 58))     # rear lid screws, out of the cap
     group(['motor_*'], (112, 0, 62))
     group(['plate', 'ins_front*'], (150, 0, 62))
-    group([f'screw{i:02d}' for i in range(8)], (182, 0, 62))
+    group([f'screw{i:02d}' for i in range(10)], (182, 0, 62))
     return objects
 
 
@@ -321,11 +321,11 @@ def parts_exploded():
     def group(patterns, offset):
         objects.extend(load(n, offset) for n in names(*patterns))
 
-    group(['body', 'ins_lid*', 'ins_plate*', 'ins_left*', 'ins_right*', 'ins_bottom*'], (0, 0, 0))
-    group(['lid', 'ins_top*'], (0, 0, 52))
-    group(['screw08', 'screw09', 'screw10', 'screw11'], (0, 0, 80))
+    group(['body', 'ins_plate*', 'ins_left*', 'ins_right*', 'ins_bottom*'], (0, 0, 0))
+    group(['lid', 'ins_top*', 'ins_lid*'], (0, 0, 52))
+    group(['screw10', 'screw11'], (-30, 0, 52))     # rear lid screws, out of the cap
     group(['plate', 'ins_front*'], (42, 0, 0))
-    group([f'screw{i:02d}' for i in range(8)], (68, 0, 0))
+    group([f'screw{i:02d}' for i in range(10)], (68, 0, 0))
     return objects
 
 
@@ -343,13 +343,13 @@ def kit_exploded():
     def group(patterns, offset):
         objects.extend(load(n, offset) for n in names(*patterns))
 
-    group(['body', 'ins_lid*', 'ins_plate*', 'ins_left*', 'ins_right*', 'ins_bottom*'], (0, 0, 0))
+    group(['body', 'ins_plate*', 'ins_left*', 'ins_right*', 'ins_bottom*'], (0, 0, 0))
     group(BARE_BOARD, (118, 0, 0))
-    group(['lid', 'ins_top*'], (0, 0, 58))
-    group(['screw08', 'screw09', 'screw10', 'screw11'], (0, 0, 88))
+    group(['lid', 'ins_top*', 'ins_lid*'], (0, 0, 58))
+    group(['screw10', 'screw11'], (-30, 0, 58))     # rear lid screws, out of the cap
     group(['motor_*'], (112, 0, 62))
     group(['plate', 'ins_front*'], (150, 0, 62))
-    group([f'screw{i:02d}' for i in range(8)], (182, 0, 62))
+    group([f'screw{i:02d}' for i in range(10)], (182, 0, 62))
     return objects
 
 

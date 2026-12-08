@@ -41,13 +41,10 @@ def test_mounting_interface():
     assert sum(p.MOUNT_YS) / 2 == pytest.approx(p.MID_Y)
 
 
-def test_m4_inserts_are_open_in_front_and_blind_behind(parts):
-    plate = parts['plate']
+def test_front_m4_insert_holes_run_through_the_plate(parts):
     for y in p.MOUNT_YS:
-        hole = rod_x(y, p.MOUNT_Z, 5.0, p.PLATE_X1 - p.M4_INSERT_DEPTH + 0.2, p.PLATE_X1)
-        skin = rod_x(y, p.MOUNT_Z, 5.0, p.MOTOR_FACE_X + 0.1, p.MOTOR_FACE_X + 1.3)
-        assert _vol(plate & hole) < 0.1
-        assert _vol(plate & skin) == pytest.approx(skin.volume, rel=0.01)
+        hole = rod_x(y, p.MOUNT_Z, 5.0, p.MOTOR_FACE_X, p.PLATE_X1)
+        assert _vol(parts['plate'] & hole) < 0.1
 
 
 @pytest.mark.parametrize('length', [34.0, 40.0, 48.0])
@@ -84,18 +81,54 @@ def test_overall_size(parts):
     bb = (parts['body'] + parts['plate'] + parts['lid']).bounding_box()
     assert bb.size.X == pytest.approx(90.3, abs=0.1)
     assert bb.size.Y == pytest.approx(61.0, abs=0.1)
-    assert bb.size.Z == pytest.approx(90.0, abs=0.1)
+    assert bb.size.Z == pytest.approx(93.0, abs=0.1)
 
 
 def test_screw_counterbores_stay_clear_of_chamfers_and_grooves():
     r = p.CB_D / 2
-    for x, y in p.LID_SCREWS:
-        assert min(y - p.OUTER_Y[0], p.OUTER_Y[1] - y) - r >= p.CHAMFER
-        for groove in p.SHADOW_XS:
-            assert x + r <= groove or x - r >= groove + p.SHADOW_W
-    for y, z in p.PLATE_SCREWS:
+    for y, z in p.PLATE_SCREWS + p.LID_SCREWS:      # front face and rear face
         assert min(y - p.OUTER_Y[0], p.OUTER_Y[1] - y) - r >= p.END_CHAMFER
         assert min(z - p.BOTTOM_Z, p.LID_TOP_Z - z) - r >= p.END_CHAMFER
+    for _, z in p.LID_SCREWS:                       # the level gap across the rear face
+        for groove in p.SHADOW_ZS:
+            assert z + r <= groove or z - r >= groove + p.SHADOW_W
+
+
+def test_m3_screws_end_in_the_insert_well_clear_of_the_hole_floor():
+    """A screw tip on the hole floor jacks the insert out and splits the layers under it."""
+    plate_left = p.PLATE_T - p.CB_DEPTH            # front plate and rear cap: both 8 thick
+    assert p.REAR_CAP_X1 + p.REAR_WALL == pytest.approx(p.PLATE_T)
+    for length, gap in ((p.BODY_SCREW_L, 0.0), (p.LID_SCREW_L, 0.0), (p.LID_SCREW_L, p.LID_FIT)):
+        reach = length - plate_left - gap          # past the insert's mouth
+        assert p.INSERT_DEPTH - 1.5 <= reach <= p.INSERT_DEPTH + 0.1
+        assert p.M3_HOLE_DEPTH - reach >= 2.0
+
+
+def test_no_screw_pulls_across_the_layers_of_the_body_or_lid():
+    """Body and lid print flat (layers in xy): every insert in them that holds a screw runs along x."""
+    for screw in v3_screws():
+        bb = screw.bounding_box()
+        assert bb.size.Z <= p.HEAD_D + 0.01      # lying along x
+
+
+def test_lid_drops_in_between_the_rear_cap_and_the_plate(parts):
+    for lift in range(1, 40, 3):
+        moved = Pos(0, 0, lift) * parts['lid']
+        for name in ('body', 'plate'):
+            assert _vol(parts[name] & moved) < 0.5, (name, lift)
+
+
+def test_rear_cap_is_as_thick_as_the_plate_and_prints_without_support(parts):
+    y = p.MID_Y
+    solid = box(-p.REAR_WALL + 0.1, y - 5, p.LID_UNDER_Z + 0.1, p.REAR_CAP_X1 - 0.1, y + 5,
+                p.LID_TOP_Z - p.SHADOW_D - 0.1)
+    assert _vol(parts['body'] & solid) == pytest.approx(solid.volume, rel=1e-4)
+    # 45 degree underside: open below the diagonal from (0, cap underside) to (cap front, lid)
+    drop = p.REAR_CAP_X1
+    assert _vol(parts['body'] & box(0.5, y - 5, p.LID_UNDER_Z - drop - 3, drop, y + 5,
+                                    p.LID_UNDER_Z - drop + 0.4)) < 0.01
+    assert _vol(parts['body'] & box(drop - 0.6, y - 5, p.FLOOR_Z + 1, drop + 1, y + 5,
+                                    p.LID_UNDER_Z - 0.7)) < 0.01
 
 
 def test_screws_sit_flush_in_their_counterbores(parts):
@@ -103,23 +136,21 @@ def test_screws_sit_flush_in_their_counterbores(parts):
     assert len(screws) == 12
     for screw in screws:
         bb = screw.bounding_box()
-        assert bb.max.X <= p.PLATE_X1 + 0.01 and bb.max.Z <= p.LID_TOP_Z + 0.01
+        assert bb.max.X <= p.PLATE_X1 + 0.01 and bb.min.X >= -p.REAR_WALL - 0.01
         for name in PRINTED + ('board',):
             assert _vol(parts[name] & screw) < 0.5, name
 
 
 @pytest.mark.parametrize('face', FACES)
-def test_every_face_has_two_blind_m4_inserts_40_apart(parts, face):
+def test_every_face_has_two_m5_inserts_40_apart_open_past_the_insert(parts, face):
     case = parts['body'] + parts['lid']
     assert p.ACC_XS[1] - p.ACC_XS[0] == pytest.approx(40.0)
     for x in p.ACC_XS:
         # probes in the plate frame: z < 0 is inside the case
         local = Pos(x - p.ACC_X, 0, 0)
-        hole = place(local * rod_z(0, 0, 5.0, -p.M4_INSERT_DEPTH + 0.2, 0), face)
-        skin = place(local * rod_z(0, 0, 5.0, -p.M4_INSERT_DEPTH - 1.1,
-                                   -p.M4_INSERT_DEPTH - 0.1), face)
+        deep = p.ACC_BOTTOM_DEPTH if face == 'bottom' else p.ACC_HOLE_DEPTH
+        hole = place(local * rod_z(0, 0, p.ACC_INSERT_D - 0.4, -deep + 0.1, 0), face)
         assert _vol(case & hole) < 0.1
-        assert _vol(case & skin) == pytest.approx(skin.volume, rel=0.02)
 
 
 @pytest.mark.parametrize('name', list(MOUNTS))
@@ -137,7 +168,34 @@ def test_mounts_are_single_solids_that_sit_on_any_face(parts, name):
 def test_mount_screws_reach_the_insert_without_bottoming_out(name):
     top = SHOE_BASE if name == 'finder_shoe' else MOUNTS[name]().bounding_box().max.Z
     engagement = SCREW_LENGTHS[name] - (top - CB_DEPTH)
-    assert 3.5 <= engagement <= p.M4_INSERT_DEPTH - 0.5
+    assert 5.0 <= engagement <= p.ACC_INSERT_L                  # ends inside the insert
+    assert p.ACC_BOTTOM_DEPTH - engagement >= 2.0                # room for displaced plastic
+
+
+def test_bottom_m5_holes_keep_a_skin_under_the_board(parts):
+    """A screw that is too long bottoms out in the floor instead of touching the board's pins."""
+    assert p.ACC_BOTTOM_DEPTH >= p.ACC_INSERT_L + 0.3 - 1e-9
+    for x in p.ACC_XS:
+        skin = rod_z(x, p.MID_Y, p.ACC_INSERT_D, p.FLOOR_Z - p.BOTTOM_SKIN + 0.05, p.FLOOR_Z - 0.05)
+        assert _vol(parts['body'] & skin) == pytest.approx(skin.volume, rel=0.01)
+    assert _vol(parts['body'] & board_envelope()) < 0.01
+
+
+def test_lid_tongues_sit_in_the_wall_grooves_with_play(parts):
+    assert p.GROOVE_W - p.TONGUE_W >= 0.4 and p.GROOVE_D - p.TONGUE_H >= 0.2 - 1e-9
+    lid, body = parts['lid'], parts['body']
+    for y in p.GROOVE_YS:
+        tongue = box(20, y - 0.5, p.LID_UNDER_Z - p.TONGUE_H + p.TONGUE_TIP + 0.1, 60, y + 0.5,
+                     p.LID_UNDER_Z - 0.1)
+        assert _vol(lid & tongue) == pytest.approx(tongue.volume, rel=1e-4)
+    # the tongues stop the lid moving sideways
+    for dy in (-0.4, 0.4):
+        assert _vol(body & (Pos(0, dy, 0) * lid)) > 1.0
+    # INSERT_WALL between each groove and the front plate's top inserts
+    for y, z in p.PLATE_SCREWS:
+        probe = rod_x(y, z, p.INSERT_D + 2 * (p.INSERT_WALL - 0.02),
+                      p.MOTOR_FACE_X - p.M3_HOLE_DEPTH, p.MOTOR_FACE_X)
+        assert _vol(probe & box(0, -10, p.LID_UNDER_Z - p.GROOVE_D, 90, 60, p.LID_UNDER_Z)) < 0.01
 
 
 def test_finder_shoe_takes_the_foot():
@@ -151,8 +209,8 @@ def test_each_face_is_symmetric_about_the_middle_of_its_inserts():
     assert left - rear == pytest.approx(front - right)                 # case ends
     rear_groove, front_groove = p.SHADOW_XS
     assert left - (rear_groove + p.SHADOW_W) == pytest.approx(front_groove - right)
-    for pair in (p.LID_SCREW_XS, p.FIN_X):
-        assert sum(pair) / 2 == pytest.approx(p.ACC_X)
+    assert sum(p.FIN_X) / 2 == pytest.approx(p.ACC_X)
+    assert p.REAR_CAP_X1 + p.MOTOR_FACE_X == pytest.approx(2 * p.ACC_X)     # the two end seams
     assert sum(p.OUTER_Y) / 2 == pytest.approx(p.MID_Y)                # top and bottom, across
     assert p.SIDE_Z == pytest.approx((p.BOTTOM_Z + p.LID_TOP_Z) / 2)   # sides, up and down
 
@@ -174,22 +232,28 @@ def test_part_seams_sit_at_the_back_of_the_shadow_gaps(parts):
         assert _vol(parts['plate'] & flat) == pytest.approx(flat.volume, rel=1e-4)    # plate: none
     x0 = p.MOTOR_FACE_X - gap - 0.05
     assert _vol(both & box(x0, 20, p.LID_TOP_Z - inset, x0 + gap, 40, p.LID_TOP_Z)) < 0.01
+    # rear cap seam, across the top: the gap is on the lid, the cap is flat up to it
+    x0 = p.LID_X0 + 0.05
+    assert _vol(both & box(x0, 20, p.LID_TOP_Z - inset, x0 + gap - p.LID_FIT, 40, p.LID_TOP_Z)) < 0.01
+    flat = box(p.REAR_CAP_X1 - 1.5, 20, p.LID_TOP_Z - inset, p.REAR_CAP_X1 - 0.05, 40, p.LID_TOP_Z)
+    assert _vol(parts['body'] & flat) == pytest.approx(flat.volume, rel=1e-4)
 
 
 def _inserts():
     """(name, probe) for every heat-set insert: its hole grown by INSERT_WALL all round."""
     grow = 2 * (p.INSERT_WALL - 0.01)
-    m3, m4 = p.INSERT_D + grow, p.M4_INSERT_D + grow
-    deep3, deep4 = p.INSERT_DEPTH, p.M4_INSERT_DEPTH
-    for x, y in p.LID_SCREWS:
-        yield f'lid screw {x:.0f},{y:.0f}', rod_z(x, y, m3, p.LID_UNDER_Z - deep3, p.LID_UNDER_Z)
+    m3, m4, m5 = p.INSERT_D + grow, p.M4_INSERT_D + grow, p.ACC_INSERT_D + grow
+    deep3, deep4, deep5 = p.M3_HOLE_DEPTH, p.M4_HOLE_DEPTH, p.ACC_HOLE_DEPTH
+    for y, z in p.LID_SCREWS:
+        yield f'lid front {y:.0f}', rod_x(y, z, m3, p.MOTOR_FACE_X - deep3, p.MOTOR_FACE_X)
+        yield f'lid rear {y:.0f}', rod_x(y, z, m3, p.LID_X0, p.LID_X0 + deep3)
     for y, z in p.PLATE_SCREWS:
         yield f'plate screw {y:.0f},{z:.0f}', rod_x(y, z, m3, p.MOTOR_FACE_X - deep3, p.MOTOR_FACE_X)
     for x in p.ACC_XS:
-        yield f'bottom {x:.0f}', rod_z(x, p.MID_Y, m4, p.BOTTOM_Z, p.BOTTOM_Z + deep4)
-        yield f'top {x:.0f}', rod_z(x, p.MID_Y, m4, p.LID_TOP_Z - deep4, p.LID_TOP_Z)
-        yield f'left {x:.0f}', rod_y(x, p.SIDE_Z, m4, p.OUTER_Y[0], p.OUTER_Y[0] + deep4)
-        yield f'right {x:.0f}', rod_y(x, p.SIDE_Z, m4, p.OUTER_Y[1] - deep4, p.OUTER_Y[1])
+        yield f'bottom {x:.0f}', rod_z(x, p.MID_Y, m5, p.BOTTOM_Z, p.BOTTOM_Z + deep5)
+        yield f'top {x:.0f}', rod_z(x, p.MID_Y, m5, p.LID_TOP_Z - deep5, p.LID_TOP_Z)
+        yield f'left {x:.0f}', rod_y(x, p.SIDE_Z, m5, p.OUTER_Y[0], p.OUTER_Y[0] + deep5)
+        yield f'right {x:.0f}', rod_y(x, p.SIDE_Z, m5, p.OUTER_Y[1] - deep5, p.OUTER_Y[1])
     for y in p.MOUNT_YS:
         yield f'front {y:.0f}', rod_x(y, p.MOUNT_Z, m4, p.PLATE_X1 - deep4, p.PLATE_X1)
 
@@ -208,25 +272,27 @@ def _collar(rod, a, b, mouth, into, d):
 
 
 def test_every_insert_has_material_all_round_to_any_edge(parts):
-    m3, m4 = p.INSERT_D, p.M4_INSERT_D
-    collars = [('body', _collar(rod_z, x, y, p.LID_UNDER_Z, -1, m3)) for x, y in p.LID_SCREWS]
-    collars += [('body', _collar(rod_x, y, z, p.MOTOR_FACE_X, -1, m3)) for y, z in p.PLATE_SCREWS]
+    m3, m4, m5 = p.INSERT_D, p.M4_INSERT_D, p.ACC_INSERT_D
+    collars = [('body', _collar(rod_x, y, z, p.MOTOR_FACE_X, -1, m3)) for y, z in p.PLATE_SCREWS]
+    for y, z in p.LID_SCREWS:
+        collars += [('lid', _collar(rod_x, y, z, p.MOTOR_FACE_X, -1, m3)),
+                    ('lid', _collar(rod_x, y, z, p.LID_X0, 1, m3))]
     for x in p.ACC_XS:
-        collars += [('lid', _collar(rod_z, x, p.MID_Y, p.LID_TOP_Z, -1, m4)),
-                    ('body', _collar(rod_z, x, p.MID_Y, p.BOTTOM_Z, 1, m4)),
-                    ('body', _collar(rod_y, x, p.SIDE_Z, p.OUTER_Y[0], 1, m4)),
-                    ('body', _collar(rod_y, x, p.SIDE_Z, p.OUTER_Y[1], -1, m4))]
+        collars += [('lid', _collar(rod_z, x, p.MID_Y, p.LID_TOP_Z, -1, m5)),
+                    ('body', _collar(rod_z, x, p.MID_Y, p.BOTTOM_Z, 1, m5)),
+                    ('body', _collar(rod_y, x, p.SIDE_Z, p.OUTER_Y[0], 1, m5)),
+                    ('body', _collar(rod_y, x, p.SIDE_Z, p.OUTER_Y[1], -1, m5))]
     collars += [('plate', _collar(rod_x, y, p.MOUNT_Z, p.PLATE_X1, -1, m4)) for y in p.MOUNT_YS]
     for i, (name, collar) in enumerate(collars):
         assert _vol(parts[name] & collar) == pytest.approx(collar.volume, rel=0.002), (i, name)
 
 
 def test_corner_insert_holes_keep_apart():
-    for x, y in p.LID_SCREWS:
-        lid_hole = rod_z(x, y, p.INSERT_D + 2 * (p.INSERT_WALL - 0.02),
-                         p.LID_UNDER_Z - p.INSERT_DEPTH, p.LID_UNDER_Z)
+    for y, z in p.LID_SCREWS:
+        lid_hole = rod_x(y, z, p.INSERT_D + 2 * (p.INSERT_WALL - 0.02),
+                         p.MOTOR_FACE_X - p.M3_HOLE_DEPTH, p.MOTOR_FACE_X)
         for py, pz in p.PLATE_SCREWS:
-            plate_hole = rod_x(py, pz, p.INSERT_D, p.MOTOR_FACE_X - p.INSERT_DEPTH - 0.5,
+            plate_hole = rod_x(py, pz, p.INSERT_D, p.MOTOR_FACE_X - p.M3_HOLE_DEPTH,
                                p.MOTOR_FACE_X)
             assert _vol(lid_hole & plate_hole) < 0.01
 
@@ -241,9 +307,10 @@ def test_rear_grill_is_open_into_the_case(parts):
 
 def test_rear_grill_is_the_only_ventilation(parts):
     """Unbroken sheets through the side walls, floor and lid, apart from the insert holes."""
+    both = parts['body'] + parts['lid']
     x1 = p.MOTOR_FACE_X - 1
     skin = p.SHADOW_D + 0.2
-    holes = [rod_y(x, p.SIDE_Z, p.M4_INSERT_D, p.OUTER_Y[0] - 1, p.OUTER_Y[1] + 1) for x in p.ACC_XS]
+    holes = [rod_y(x, p.SIDE_Z, p.ACC_INSERT_D, p.OUTER_Y[0] - 1, p.OUTER_Y[1] + 1) for x in p.ACC_XS]
     holes += [rod_x(y, z, p.INSERT_D, 0, p.MOTOR_FACE_X) for y, z in p.PLATE_SCREWS]
     for y in (p.OUTER_Y[0] + skin, p.OUTER_Y[1] - skin - 0.2):
         sheet = box(1, y, p.FLOOR_Z, x1, y + 0.2, p.LID_UNDER_Z - 1)
@@ -251,11 +318,12 @@ def test_rear_grill_is_the_only_ventilation(parts):
             sheet -= hole
         assert _vol(parts['body'] & sheet) == pytest.approx(sheet.volume, rel=1e-4)
     floor = box(1, p.INNER_Y[0] + 1, p.FLOOR_Z - 0.4, x1 - 8, p.INNER_Y[1] - 1, p.FLOOR_Z - 0.2)
+    for x in p.ACC_XS:
+        floor -= rod_z(x, p.MID_Y, p.ACC_INSERT_D, p.BOTTOM_Z - 1, p.FLOOR_Z + 1)
     assert _vol(parts['body'] & floor) == pytest.approx(floor.volume, rel=1e-4)
     z = p.LID_TOP_Z - p.FIN_D - 0.4
-    sheet = box(1, p.OUTER_Y[0] + 3, z, x1, p.OUTER_Y[1] - 3, z + 0.2)
-    for x, y in p.LID_SCREWS:
-        sheet -= rod_z(x, y, p.CB_D, p.LID_UNDER_Z - 1, p.LID_TOP_Z)
+    sheet = box(-1, p.OUTER_Y[0] + 3, z, x1, p.OUTER_Y[1] - 3, z + 0.2)
+    sheet -= box(p.REAR_CAP_X1 - 0.1, p.OUTER_Y[0], z - 1, p.LID_X0 + 0.1, p.OUTER_Y[1], z + 1)
     for x in p.ACC_XS:
-        sheet -= rod_z(x, p.MID_Y, p.M4_INSERT_D, p.LID_UNDER_Z - 1, p.LID_TOP_Z)
-    assert _vol(parts['lid'] & sheet) == pytest.approx(sheet.volume, rel=1e-4)
+        sheet -= rod_z(x, p.MID_Y, p.ACC_INSERT_D, p.LID_UNDER_Z - 1, p.LID_TOP_Z)
+    assert _vol(both & sheet) == pytest.approx(sheet.volume, rel=1e-4)

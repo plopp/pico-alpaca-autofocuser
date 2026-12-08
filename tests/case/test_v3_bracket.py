@@ -34,7 +34,9 @@ def test_bracket_bolts_to_the_front_face_over_its_whole_adjustment(depth):
 
 
 def test_bracket_screws_do_not_bottom_out():
-    assert 4.0 <= SCREW_L - LEG_T <= p.M4_INSERT_DEPTH - 0.4
+    reach = SCREW_L - LEG_T
+    assert 4.0 <= reach <= p.M4_INSERT_L                     # ends inside the insert
+    assert p.PLATE_T - reach >= 2.0                          # the hole runs through the plate
 
 
 def test_shaft_stays_clear_of_the_arm():

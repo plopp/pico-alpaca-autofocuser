@@ -63,14 +63,15 @@ def ring(d, bore, depth):
     return rod_z(0, 0, d, -depth, -0.15) - rod_z(0, 0, bore, -depth - 1, 1)
 
 
-m4, m3 = ring(p.M4_INSERT_D, 3.4, 6.0), ring(p.INSERT_D + 0.1, 2.6, 4.8)
+m5, m4, m3 = ring(p.ACC_INSERT_D, 4.2, 8.0), ring(p.M4_INSERT_D, 3.4, 6.0), ring(p.INSERT_D + 0.1, 2.6, 4.8)
 for face in FACES:
     for i, x in enumerate(p.ACC_XS):
-        put(f'ins_{face}{i}', place(Pos(x - p.ACC_X, 0, 0) * m4, face), 'brass')
+        put(f'ins_{face}{i}', place(Pos(x - p.ACC_X, 0, 0) * m5, face), 'brass')
 for i, y in enumerate(p.MOUNT_YS):
     put(f'ins_front{i}', Pos(p.PLATE_X1, y, p.MOUNT_Z) * Rot(0, 90, 0) * m4, 'brass')
-for i, (x, y) in enumerate(p.LID_SCREWS):
-    put(f'ins_lid{i}', Pos(x, y, p.LID_UNDER_Z) * m3, 'brass')
+for i, (y, z) in enumerate(p.LID_SCREWS):
+    put(f'ins_lidf{i}', Pos(p.MOTOR_FACE_X, y, z) * Rot(0, 90, 0) * m3, 'brass')
+    put(f'ins_lidr{i}', Pos(p.LID_X0, y, z) * Rot(0, -90, 0) * m3, 'brass')
 for i, (y, z) in enumerate(p.PLATE_SCREWS):
     put(f'ins_plate{i}', Pos(p.MOTOR_FACE_X, y, z) * Rot(0, 90, 0) * m3, 'brass')
 
@@ -82,17 +83,21 @@ put('j1pin', rod_x(29.2, 6.5, 2.0, -1.2, 7), 'steel')
 put('j3', rod_x(40.5, 2.5, 5.0, -2.0, 1) - rod_x(40.5, 2.5, 3.5, -3, 0.5), 'black')
 
 
-# accessory plates and bracket with their black M4 cylinder heads
-def m4screw(screw_length):
-    screw = rod_z(0, 0, 7, 0, 4) + rod_z(0, 0, 4, -screw_length, 0)
-    socket = RegularPolygon(1.5, 6, major_radius=False)
-    return screw - extrude(Plane.XY.offset(2) * socket, dir=(0, 0, 1), amount=3)
+# accessory plates (M5) and bracket (M4) with their black cylinder heads
+def capscrew(screw_length, d=4.0, head_d=7.0, head_h=4.0, af=3.0):
+    screw = rod_z(0, 0, head_d, 0, head_h) + rod_z(0, 0, d, -screw_length, 0)
+    socket = RegularPolygon(af / 2, 6, major_radius=False)
+    return screw - extrude(Plane.XY.offset(head_h / 2) * socket, dir=(0, 0, 1), amount=head_h)
+
+
+def m5screw(screw_length):
+    return capscrew(screw_length, 5.0, 8.5, 5.0, 4.0)
 
 
 for name, make in MOUNTS.items():
     plate = make()
     top = SHOE_BASE if name == 'finder_shoe' else plate.bounding_box().max.Z
-    heads = [Pos(x, 0, top - CB_DEPTH) * m4screw(6) for x in (-p.ACC_PITCH / 2, p.ACC_PITCH / 2)]
+    heads = [Pos(x, 0, top - CB_DEPTH) * m5screw(6) for x in (-p.ACC_PITCH / 2, p.ACC_PITCH / 2)]
     for face in FACES:
         put(f'm_{name}_{face}', place(plate, face), 'print',
             'z' if face in ('top', 'bottom') else 'y')
@@ -103,7 +108,7 @@ for name, make in MOUNTS.items():
         put(f'flat_{name}_s{i}', head, 'blacksteel', world=False)
 put('bracket', on_case(bracket()), 'print', 'y')
 for i, y in enumerate(p.MOUNT_YS):
-    put(f'bracket_s{i}', Pos(p.PLATE_X1 + 4, y, p.MOUNT_Z) * Rot(0, 90, 0) * m4screw(10),
+    put(f'bracket_s{i}', Pos(p.PLATE_X1 + 4, y, p.MOUNT_Z) * Rot(0, 90, 0) * capscrew(10),
         'blacksteel')
 
 # a simplified carrier board with its modules, for the exploded view

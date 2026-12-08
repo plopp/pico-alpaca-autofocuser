@@ -69,9 +69,9 @@ def build(out_dir: Path) -> list[Path]:
                 (Pos(45, 0, 0) * parts['v3_plate'], COLOURS['v3_plate'], 1.0),
                 (Pos(45, 0, 0) * motor, COLOURS['motor'], 0.5),
                 (to_world(board_envelope()), COLOURS['board'], 1.0)]
-    # the 8 front screws travel with the plate, the 4 top ones with the lid
-    exploded += [(Pos(60, 0, 0) * s, COLOURS['screw'], 1.0) for s in screws[:8]]
-    exploded += [(Pos(0, 0, 42) * s, COLOURS['screw'], 1.0) for s in screws[8:]]
+    # the 10 front screws travel with the plate, the 2 rear lid screws pull out backwards
+    exploded += [(Pos(60, 0, 0) * s, COLOURS['screw'], 1.0) for s in screws[:10]]
+    exploded += [(Pos(-25, 0, 0) * s, COLOURS['screw'], 1.0) for s in screws[10:]]
     iso = out_dir / 'preview-v3-iso.png'
     _preview(iso, exploded, elev=24, azim=-55, title='Case V3 (exploded)')
     written.append(iso)
