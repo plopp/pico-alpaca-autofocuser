@@ -76,7 +76,7 @@ def test_management(client):
     for key in ('ServerName', 'Manufacturer', 'ManufacturerVersion', 'Location'):
         assert key in body['Value']
     _, body = client.get('/management/v1/configureddevices')
-    assert body['Value'] == [{'DeviceName': 'Pico Focuser', 'DeviceType': 'Focuser',
+    assert body['Value'] == [{'DeviceName': 'Kempe Electronics Focuser', 'DeviceType': 'Focuser',
                               'DeviceNumber': 0, 'UniqueID': UNIQUE_ID}]
 
 

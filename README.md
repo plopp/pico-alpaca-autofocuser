@@ -1,6 +1,6 @@
 # pico-alpaca-autofocuser
 
-An ASCOM Alpaca focuser (IFocuserV4, absolute) for a Raspberry Pi Pico 2 W, written in
+The Kempe Electronics Focuser: an ASCOM Alpaca focuser (IFocuserV4, absolute) for a Raspberry Pi Pico 2 W, written in
 MicroPython, for autofocus with NINA. It drives a TMC2209 stepper driver over Wi-Fi with
 hardware-timed PIO step pulses and passes ASCOM ConformU 4.5.3 (`alpacaprotocol` and
 `conformance`, including all response-time targets) on the live Pico 2 W.
@@ -9,7 +9,7 @@ hardware-timed PIO step pulses and passes ASCOM ConformU 4.5.3 (`alpacaprotocol`
 
 There's a carrier PCB in [`hardware/`](hardware/README.md): 80 × 50 mm,
 with sockets for the Pico 2 W and the TMC2209, a 12 V barrel jack, a motor connector and a
-3.5 mm jack for a DS18B20 temperature sensor. A printable case for the board and the motor is
+3.5 mm jack for a DS18B20 temperature sensor. A printable case for the board and the motor (one design, a compact servo-style housing) is
 in [`case/`](case/README.md). The table below is for breadboard builds.
 
 ## Wiring (breadboard)

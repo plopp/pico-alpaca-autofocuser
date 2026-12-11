@@ -6,7 +6,7 @@ API = '/api/v1/focuser/0/'
 def test_response_envelope(client):
     status, body = client.get(API + 'name', ClientID=1, ClientTransactionID=7)
     assert status == 200
-    assert body['Value'] == 'Pico Focuser'
+    assert body['Value'] == 'Kempe Electronics Focuser'
     assert body['ClientTransactionID'] == 7
     assert body['ErrorNumber'] == 0
     assert body['ErrorMessage'] == ''

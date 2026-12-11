@@ -7,7 +7,7 @@ from pathlib import Path
 
 from build123d import Compound, Pos, Rot, export_step, export_stl
 
-from case.build import _preview
+from case.preview import _preview
 from case.parts import board_envelope, to_world
 from case.v3_bracket import bracket, on_case
 from case.v3_mounts import MOUNTS

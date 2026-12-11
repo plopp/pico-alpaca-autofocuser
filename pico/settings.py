@@ -5,7 +5,7 @@ import toml
 _FIELDS = (
     ('network', 'port', 'port', 5555),
     ('network', 'hostname', 'hostname', 'pico-focuser'),
-    ('device', 'name', 'name', 'Pico Focuser'),
+    ('device', 'name', 'name', 'Kempe Electronics Focuser'),
     ('device', 'location', 'location', 'Observatory'),
     ('device', 'max_step', 'max_step', 100000),
     ('device', 'start_position', 'start_position', None),   # None: middle of range

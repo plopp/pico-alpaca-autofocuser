@@ -37,9 +37,9 @@ The carrier board is generated, not drawn: `hardware/design.py` (all parts + net
 ## Case (`case/`)
 
 The printed case (motor + board, one unit on the lens bracket) is generated with build123d, which lives in `.venv` only:
-- `.venv/bin/pip install build123d==0.13.0 matplotlib pytest`, then `.venv/bin/python -m case.build [--key-width 6.5]` → `case/out/` (STLs in print orientation, `case.step`, previews).
+- `.venv/bin/pip install build123d==0.13.0 matplotlib pytest`, then `.venv/bin/python -m case.build_v3` → `case/out-v3/` (STLs in print orientation, STEP assembly, previews; V3 is the only design).
 - `.venv/bin/python -m pytest tests/case -q` checks the fit; under system Python only the parameter tests run.
-- `case/params.py` holds every dimension in the **board frame** (KiCad x/y, z up from the board's top), which is mirror-imaged; `parts.to_world()` flips y for export, so never export a board-frame part directly.
+- `case/params.py` (shared base) and `case/v3_params.py` hold every dimension in the **board frame** (KiCad x/y, z up from the board's top), which is mirror-imaged; `parts.to_world()` flips y for export, so never export a board-frame part directly.
 
 ## Architecture
 
