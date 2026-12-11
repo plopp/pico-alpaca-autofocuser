@@ -80,6 +80,23 @@ TONGUE_TIP = 0.4                           # 45 degree chamfer on both tip edges
 GROOVE_YS = (-1.4, BOARD_W + 1.4)          # middle of the wall between the shadow gap and the inside
 LID_FIT = 0.15                             # the lid's rear end clears the cap by this
 LID_X0 = REAR_CAP_X1 + LID_FIT
+# Trapezoid ribs and grooves between the screw columns of both end seams (the screws fill the
+# walls' width, so the side walls get none): the front plate's two ribs sit in grooves in the front
+# faces of the lid and the floor; the lid's rear rib sits in a groove in the rear cap. 45 degree
+# flanks, so every one prints without a support whichever way up its part lies.
+END_RIB_TIP, END_RIB_H = 1.4, 1.4          # rib: tip width and height; the base is TIP + 2 H wide
+END_GROOVE_TIP, END_GROOVE_D = 1.8, 1.6    # groove: 0.2 play a side at the tip, 0.2 under it
+END_RIB_Y = (4.0, BOARD_W - 4.0)           # INSERT_WALL clear of the screw columns' inserts
+# Side ribs: one on each side wall's front face, between the two plate screws. They are narrow
+# because the wall is crowded (shadow gap outside, board slot inside), and plain rectangles with a
+# chamfered tip: the groove is a vertical channel in a body that prints floor down, the rib grows
+# upward off the plate, so neither overhangs. 0.2 play a side, 0.2 under the tip.
+SIDE_RIB_W, SIDE_RIB_H, SIDE_RIB_C = 1.2, 1.3, 0.3
+SIDE_GROOVE_W, SIDE_GROOVE_D = 1.6, 1.5
+SIDE_RIB_YS = (-2.3, BOARD_W + 2.3)        # between the shadow gap (-4.6) and the board slot (-0.2)
+SIDE_RIB_ZS = (-4.5, 57.8)                 # INSERT_WALL clear of the two plate-screw inserts
+LID_RIB_Z = LID_UNDER_Z + LID_T / 2        # the middle of the lid's end faces
+FLOOR_RIB_Z = (BOTTOM_Z + FLOOR_Z) / 2     # the middle of the floor's front face
 LID_SCREW_Z = LID_UNDER_Z + LID_T / 2      # 73.3, middle of the lid
 LID_SCREWS = [(y, LID_SCREW_Z) for y in SCREW_Y]    # (y, z), the same at both ends
 LID_BOSS_OUT_Y = 3.5                       # inner face of the plate-screw bosses (motor at 3.85)

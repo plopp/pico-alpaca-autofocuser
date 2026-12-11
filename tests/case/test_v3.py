@@ -111,16 +111,59 @@ def test_no_screw_pulls_across_the_layers_of_the_body_or_lid():
         assert bb.size.Z <= p.HEAD_D + 0.01      # lying along x
 
 
-def test_lid_drops_in_between_the_rear_cap_and_the_plate(parts):
-    for lift in range(1, 40, 3):
-        moved = Pos(0, 0, lift) * parts['lid']
-        for name in ('body', 'plate'):
-            assert _vol(parts[name] & moved) < 0.5, (name, lift)
+def test_lid_slides_in_under_the_ribs_and_the_plate_follows(parts):
+    """The end ribs stop a straight drop: the lid goes in a little forward, slides back so its
+    rear rib enters the cap's groove, then the plate (with its ribs) slides on from the front."""
+    reach = p.END_GROOVE_D + 0.5
+    lid, body, plate = parts['lid'], parts['body'], parts['plate']
+    for slide in (reach, reach / 2, 0.0):          # forward of home, back to home
+        moved = Pos(slide, 0, 0) * lid
+        assert _vol(body & moved) < 0.01, slide
+    for lift in (0.5, 3.0, 10.0):                  # lowered with the rib clear of the cap's groove
+        assert _vol(body & (Pos(reach, 0, lift) * lid)) < 0.01, lift
+    assert _vol(body & (Pos(0, 0, 3.0) * lid)) > 1.0       # not straight down: the rib is in the way
+    for slide in (reach, reach / 2, 0.0):
+        moved = Pos(slide, 0, 0) * plate
+        assert _vol(moved & lid) < 0.01 and _vol(moved & body) < 0.01, slide
+
+
+def test_end_ribs_sit_in_their_grooves_with_play(parts):
+    assert p.END_GROOVE_TIP - p.END_RIB_TIP >= 0.4 - 1e-9 and p.END_GROOVE_D - p.END_RIB_H >= 0.2 - 1e-9
+    lid, body, plate = parts['lid'], parts['body'], parts['plate']
+    y = p.MID_Y
+    for z, groove_part in ((p.LID_RIB_Z, lid), (p.FLOOR_RIB_Z, body)):
+        rib = box(p.MOTOR_FACE_X - p.END_RIB_H + 0.2, y - 5, z - 0.5, p.MOTOR_FACE_X - 0.05, y + 5, z + 0.5)
+        assert _vol(plate & rib) == pytest.approx(rib.volume, rel=1e-4)
+        assert _vol(groove_part & rib) < 0.01
+        for dz in (-1.0, 1.0):                       # the rib holds the plate in z
+            assert _vol(groove_part & (Pos(0, 0, dz) * plate)) > 0.5
+    rib = box(p.LID_X0 - p.END_RIB_H + 0.2, y - 5, p.LID_RIB_Z - 0.5, p.LID_X0 - 0.05, y + 5,
+              p.LID_RIB_Z + 0.5)
+    assert _vol(lid & rib) == pytest.approx(rib.volume, rel=1e-4)
+    assert _vol(body & rib) < 0.01
+    for dz in (-1.0, 1.0):
+        assert _vol(body & (Pos(0, 0, dz) * lid)) > 0.5
+    for y in p.SIDE_RIB_YS:                          # the long sides: vertical ribs in the walls
+        rib = box(p.MOTOR_FACE_X - p.SIDE_RIB_H + 0.3, y - 0.4, 10, p.MOTOR_FACE_X - 0.05, y + 0.4, 40)
+        assert _vol(plate & rib) == pytest.approx(rib.volume, rel=1e-4)
+        assert _vol(body & rib) < 0.01
+        for dy in (-1.0, 1.0):                       # the rib holds the plate in y
+            assert _vol(body & (Pos(0, dy, 0) * plate)) > 0.5
+        wall = box(p.MOTOR_FACE_X - 1.0, y - 0.9, 10, p.MOTOR_FACE_X - 0.05, y + 0.9, 40)
+        assert _vol(body & wall) < wall.volume                        # the groove is cut ...
+        left = min(y, 2 * p.MID_Y - y)               # mirror the right wall onto the left
+        half = p.SIDE_GROOVE_W / 2
+        assert left - half >= p.OUTER_Y[0] + p.SHADOW_D + 1.0 - 1e-9     # 1 mm outside the groove
+        assert left + half <= p.SLOT_Y[0] - 1.0 + 1e-9                   # 1 mm to the board slot
+    # the ribs end INSERT_WALL clear of the screw columns
+    y0, y1 = p.END_RIB_Y
+    for sy in p.SCREW_Y:
+        assert min(abs(y0 - sy), abs(y1 - sy)) >= p.INSERT_D / 2 + p.INSERT_WALL
 
 
 def test_rear_cap_is_as_thick_as_the_plate_and_prints_without_support(parts):
     y = p.MID_Y
-    solid = box(-p.REAR_WALL + 0.1, y - 5, p.LID_UNDER_Z + 0.1, p.REAR_CAP_X1 - 0.1, y + 5,
+    solid = box(-p.REAR_WALL + 0.1, y - 5, p.LID_UNDER_Z + 0.1, p.REAR_CAP_X1 - p.END_GROOVE_D - 0.4, y + 5,
                 p.LID_TOP_Z - p.SHADOW_D - 0.1)
     assert _vol(parts['body'] & solid) == pytest.approx(solid.volume, rel=1e-4)
     # 45 degree underside: open below the diagonal from (0, cap underside) to (cap front, lid)

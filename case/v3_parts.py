@@ -49,6 +49,40 @@ def _level_grooves() -> list[Part]:
             for z in p.SHADOW_ZS]
 
 
+def _end_rib(x, z, tip, h) -> Part:
+    """A trapezoid bar along y between the screw columns, standing out of the face at x towards -x
+    (a rib), or cut into it (a groove); the base is overshot by 0.2 so booleans overlap."""
+    w, e = tip / 2, 0.2
+    profile = Polygon((x + e, z - w - h - e), (x - h, z - w), (x - h, z + w),
+                      (x + e, z + w + h + e), align=None)
+    y0, y1 = p.END_RIB_Y
+    return extrude(Plane.XZ * profile, dir=(0, 1, 0), amount=y1 - y0).moved(Pos(0, y0, 0))
+
+
+def _side_rib(y, w, h) -> Part:
+    """A bar along z standing out of the plate's rear face towards -x (a rib), or cut into the
+    body's front face (a groove); the base is overshot by 0.2 so booleans overlap."""
+    x, e, c, z0, z1 = p.MOTOR_FACE_X, 0.2, p.SIDE_RIB_C, *p.SIDE_RIB_ZS
+    profile = Polygon((x + e, y - w / 2), (x - h + c, y - w / 2), (x - h, y - w / 2 + c),
+                      (x - h, y + w / 2 - c), (x - h + c, y + w / 2), (x + e, y + w / 2), align=None)
+    return extrude(Plane.XY.offset(z0) * profile, dir=(0, 0, 1), amount=z1 - z0)
+
+
+def _rib(x, z) -> Part:
+    return _end_rib(x, z, p.END_RIB_TIP, p.END_RIB_H)
+
+
+def _groove(x, z) -> Part:
+    return _end_rib(x, z, p.END_GROOVE_TIP, p.END_GROOVE_D)
+
+
+def _end_grooves() -> list[Part]:
+    """Where the plate's ribs and the lid's rear rib go (they all lie in the body and lid)."""
+    return ([_groove(p.MOTOR_FACE_X, p.LID_RIB_Z), _groove(p.MOTOR_FACE_X, p.FLOOR_RIB_Z),
+             _groove(p.REAR_CAP_X1, p.LID_RIB_Z)]
+            + [_side_rib(y, p.SIDE_GROOVE_W, p.SIDE_GROOVE_D) for y in p.SIDE_RIB_YS])
+
+
 def _side_fins() -> list[Part]:
     cuts = []
     for zc in p.FIN_ZS:
@@ -82,7 +116,7 @@ def _rear_grill() -> list[Part]:
 def surface_cuts() -> list[Part]:
     """Every groove, fin and vent. Inserts must keep INSERT_WALL away from all of them."""
     return (_shadow_grooves() + _level_grooves() + _side_fins() + _lid_fins()
-            + _rear_grill())
+            + _rear_grill() + _end_grooves())
 
 
 def _corner_boss(x0, x1, z_low) -> list[Part]:
@@ -192,6 +226,8 @@ def v3_body() -> Part:
     cuts += _side_fins() + _accessory_inserts()
     cuts += [rod_x(y, z, p.INSERT_D, p.MOTOR_FACE_X - p.M3_HOLE_DEPTH, p.MOTOR_FACE_X + 1)
              for y, z in p.PLATE_SCREWS]
+    cuts += [_groove(p.MOTOR_FACE_X, p.FLOOR_RIB_Z), _groove(p.REAR_CAP_X1, p.LID_RIB_Z)]
+    cuts += [_side_rib(y, p.SIDE_GROOVE_W, p.SIDE_GROOVE_D) for y in p.SIDE_RIB_YS]
     cuts += [box(p.REAR_CAP_X1, y - p.GROOVE_W / 2, p.LID_UNDER_Z - p.GROOVE_D,
                  p.MOTOR_FACE_X + 1, y + p.GROOVE_W / 2, p.LID_UNDER_Z + 0.01)
              for y in p.GROOVE_YS]
@@ -213,6 +249,8 @@ def v3_plate() -> Part:
     # through the plate: it is thinner than M4_HOLE_DEPTH
     cuts += [rod_x(y, p.MOUNT_Z, p.M4_INSERT_D, x0 - 1, x1 + 1)
              for y in p.MOUNT_YS]
+    plate += Part() + [_rib(x0, p.LID_RIB_Z), _rib(x0, p.FLOOR_RIB_Z)]
+    plate += Part() + [_side_rib(y, p.SIDE_RIB_W, p.SIDE_RIB_H) for y in p.SIDE_RIB_YS]
     return plate - (Part() + cuts)
 
 
@@ -228,8 +266,8 @@ def _tongue(y) -> Part:
 def v3_lid() -> Part:
     lid = envelope() & box(p.LID_X0, p.OUTER_Y[0], p.LID_UNDER_Z,
                            p.MOTOR_FACE_X, p.OUTER_Y[1], p.LID_TOP_Z)
-    lid += Part() + [_tongue(y) for y in p.GROOVE_YS]
-    cuts = _shadow_grooves()
+    lid += Part() + [_tongue(y) for y in p.GROOVE_YS] + [_rib(p.LID_X0, p.LID_RIB_Z)]
+    cuts = _shadow_grooves() + [_groove(p.MOTOR_FACE_X, p.LID_RIB_Z)]
     cuts += _lid_fins()
     for y, z in p.LID_SCREWS:      # blind M3 inserts in both end faces, along the layers
         cuts.append(rod_x(y, z, p.INSERT_D, p.MOTOR_FACE_X - p.M3_HOLE_DEPTH, p.MOTOR_FACE_X + 1))

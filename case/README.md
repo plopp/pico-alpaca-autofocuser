@@ -128,16 +128,28 @@ see-through gap along the seam. 0.25 mm play a side (FDM walls print 0.1-0.2 mm 
 under the tongue so the lid sits on the walls, and the tongue's tip is chamfered. If your printer
 runs tight and the lid won't drop in, sand the tongue or raise `GROOVE_W` in `v3_params.py`.
 
+**Ribs between the screws:** the wall screws fill the walls' width, so a groove can't run all round
+the end seams. Between the screw columns each end seam has a trapezoid rib (1.4 wide at the tip,
+1.4 high, 45 degree flanks) in a groove with 0.2 mm play: the front plate has two, one into the
+front face of the lid and one into the floor; the lid's rear end has one into the rear cap. They
+locate the parts in height and keep the seam closed along most of its length. The front plate
+also has a vertical rib on each long side, between the two plate screws: a 1.2 x 1.3 mm rectangle
+with a chamfered tip in a 1.6 x 1.5 mm groove in the wall's front face, 1 mm clear of the shadow gap
+outside and of the board slot inside (the wall is too crowded for a bigger one). Every rib ends
+INSERT_WALL clear of the inserts (`END_RIB_*`, `END_GROOVE_*`, `SIDE_*` in `v3_params.py`). The
+end ribs stop the lid dropping straight in: see the assembly.
+
 **Printing** (PETG or ASA, no supports intended; not yet test-printed): body floor down,
 front plate front face down, lid top down. Nothing overhangs past 45 degrees: the groove prints
 open-topped, the tongue prints last on the lid, the rear cap's underside is a 45 degree slope, and
-the 1 mm skins over the bottom M5 holes are 6.5 mm bridges.
+the ribs and grooves have 45 degree flanks, and the 1 mm skins over the bottom M5 holes are 6.5 mm bridges.
 
-**Assembly:** press in the inserts; slide the board into its slots from the front; screw the
-motor to the front plate with its cable connector facing **down**; plug the motor cable into J2
-(it can't be reached once the motor is in); lower plate and motor into the open body from above,
-laying the slack beside J2; screw on the plate; drop the lid in between the rear cap and the
-plate and screw it from both ends (snug, not tight: the screws only clamp it). The
+**Assembly:** press in the inserts; slide the board into its slots from the front; lower the lid on
+the walls about 2 mm too far forward, slide it back so its rear rib enters the cap's groove, and
+screw it to the cap (snug, not tight: the screws only clamp it). Screw the motor to the front plate
+with its cable connector facing **down**; plug the motor cable into J2 (it can't be reached once
+the motor is in); slide plate and motor in from the front, laying the slack beside J2, so the
+plate's ribs enter the lid and the floor; screw on the plate and the lid's front screws. The
 driver's current pot is under the motor, so set it before fitting the motor.
 
 ### Accessory interface
