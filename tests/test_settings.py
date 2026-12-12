@@ -23,7 +23,7 @@ def test_defaults_when_no_files(tmp_path):
     assert s['reverse'] is False
     assert s['hold_when_idle'] is True
     assert (s['step_pin'], s['dir_pin'], s['en_pin']) == (16, 20, 21)
-    assert s['name'] == 'Pico Focuser'
+    assert s['name'] == 'Kempe Electronics Focuser'
     assert s['hostname'] == 'pico-focuser'
     assert (s['temp_pin'], s['temp_poll_s']) == (22, 5)
 
@@ -94,14 +94,14 @@ def test_validate_rejects_bad_values(key, bad):
         validate_settings(values)
 
 
-SHIPPED = '''# Pico Alpaca focuser settings. Wi-Fi credentials go in secret.toml.
+SHIPPED = '''# Kempe Electronics Focuser settings. Wi-Fi credentials go in secret.toml.
 
 [network]
 port = 5555
 hostname = "pico-focuser"
 
 [device]
-name = "Pico Focuser"
+name = "Kempe Electronics Focuser"
 location = "Observatory"
 max_step = 100000          # 1/8 microstep: 1600 steps per motor turn
 # start_position = 50000   # Position at every power-up; default is max_step / 2
@@ -109,6 +109,7 @@ max_increment = 100000
 steps_per_sec = 800
 reverse = false            # Flip if "out" moves the wrong way
 hold_when_idle = true      # Keep the driver enabled between moves while connected
+watchdog_s = 8             # Hardware watchdog: reset if the event loop freezes (0 = off, max 8)
 
 [pins]
 step = 16

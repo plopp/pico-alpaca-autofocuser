@@ -21,9 +21,9 @@ DRIVER_ERROR = 0x500
 
 INTERFACE_VERSION = 4
 DRIVER_VERSION = '1.0'
-DESCRIPTION = 'Pico 2 W stepper focuser'
-DRIVER_INFO = 'MicroPython Alpaca focuser for Raspberry Pi Pico 2 W + TMC2209'
-MANUFACTURER = 'Pico Alpaca Focuser'
+DESCRIPTION = 'Kempe Electronics Focuser: Pico 2 W stepper focuser'
+DRIVER_INFO = 'Kempe Electronics Focuser: MicroPython Alpaca driver for Raspberry Pi Pico 2 W + TMC2209'
+MANUFACTURER = 'Kempe Electronics'
 
 # Members that work without being connected
 _NO_CONNECTION_NEEDED = ('connected', 'connecting', 'connect', 'disconnect',

@@ -132,7 +132,7 @@ def client(tmp_path):
                       settings['reverse'], settings['hold_when_idle'])
     from state import FocuserState
     config = tmp_path / 'config.toml'
-    config.write_text('[device]\nname = "Pico Focuser"\n')
+    config.write_text('[device]\nname = "Kempe Electronics Focuser"\n')
     restarts = []
     state = FocuserState(settings, settings_path=str(config), restart=lambda: restarts.append(1))
     app = create_app(stepper, settings, UNIQUE_ID, lambda: '127.0.0.1', state=state)
