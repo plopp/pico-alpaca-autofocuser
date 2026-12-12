@@ -3,6 +3,7 @@
 Stop it from the REPL with Ctrl-C.
 """
 import asyncio
+import gc
 import time
 
 import machine
@@ -12,6 +13,7 @@ from machine import Pin
 from alpaca import create_app
 from discovery import run_discovery
 from moonlite import run_moonlite
+from persist import PositionStore
 from pio_pulser import PioPulser
 from settings import load_settings
 from state import FocuserState
@@ -20,6 +22,9 @@ from temperature import TemperatureSensor
 
 WIFI_RETRY_S = 10
 WIFI_CHECK_S = 30
+WIFI_REBUILD_AFTER = 10      # bad checks in a row (5 min) before the Wi-Fi interface is rebuilt
+WIFI_REBUILD_MAX_GAP = 120   # then again after 10, 20, 40 ... checks, at most this many
+WDT_FEED_S = 2
 
 
 def unique_id():
@@ -44,22 +49,68 @@ def connect_wifi(wlan, settings, led):
     print('[main] Wi-Fi connected, IP address', wlan.ifconfig()[0])
 
 
+def wifi_up(wlan):
+    """Associated and holding an IP address."""
+    return wlan.isconnected() and wlan.ifconfig()[0] not in ('', '0.0.0.0')
+
+
+def rebuild_wifi(wlan, settings):
+    """Switch the radio off and on, for a link that reconnecting doesn't revive."""
+    wlan.disconnect()
+    wlan.active(False)
+    wlan.active(True)
+    pm_none = getattr(network.WLAN, 'PM_NONE', None)
+    if pm_none is not None:
+        wlan.config(pm=pm_none)
+    wlan.connect(settings['wifi_ssid'], settings['wifi_password'])
+
+
 async def wifi_watchdog(wlan, settings, led, interval=WIFI_CHECK_S):
+    """Reconnects when the link is down. Only after WIFI_REBUILD_AFTER bad checks in a row
+    does it rebuild the interface, then backs off, so a router that is off or rebooting
+    isn't hammered. Never resets the board: that would lose the focus position."""
+    bad, next_rebuild, gap = 0, WIFI_REBUILD_AFTER, WIFI_REBUILD_AFTER
+    started = time.time()
     while True:
         await asyncio.sleep(interval)
         try:
-            if not wlan.isconnected():
-                led.off()
-                print('[main] Wi-Fi lost, reconnecting')
-                wlan.connect(settings['wifi_ssid'], settings['wifi_password'])
-            else:
+            gc.collect()
+            if wifi_up(wlan):
+                if bad:
+                    print('[main] Wi-Fi back after {} checks'.format(bad))
+                bad, next_rebuild, gap = 0, WIFI_REBUILD_AFTER, WIFI_REBUILD_AFTER
                 led.on()
+            else:
+                bad += 1
+                led.off()
+                if bad >= next_rebuild:
+                    print('[main] Wi-Fi down for {} checks, rebuilding the interface'.format(bad))
+                    rebuild_wifi(wlan, settings)
+                    gap = min(gap * 2, WIFI_REBUILD_MAX_GAP)
+                    next_rebuild = bad + gap
+                else:
+                    print('[main] Wi-Fi lost, reconnecting')
+                    wlan.connect(settings['wifi_ssid'], settings['wifi_password'])
+            print('[main] up {} s, free {} bytes'.format(int(time.time() - started),
+                                                          getattr(gc, 'mem_free', lambda: -1)()))
         except Exception as e:      # Never let a Wi-Fi hiccup stop the server
             print('[main] Wi-Fi watchdog error:', repr(e))
 
 
-async def serve(app, port, wlan, settings, led, sensor=None, stepper=None):
+async def feed_watchdog(wdt, period=WDT_FEED_S):
+    """Feeds the hardware watchdog from the event loop, so a frozen loop resets the board."""
+    while True:
+        wdt.feed()
+        await asyncio.sleep(period)
+
+
+async def serve(app, port, wlan, settings, led, sensor=None, stepper=None, wdt=None,
+                store=None):
     tasks = [app.start_server(host='0.0.0.0', port=port), run_discovery(port)]
+    if wdt is not None:
+        tasks.append(feed_watchdog(wdt))
+    if store is not None:
+        tasks.append(store.run())
     if stepper is not None:
         tasks.append(run_moonlite(stepper, settings['max_step'], sensor))
     if sensor is not None:
@@ -67,6 +118,11 @@ async def serve(app, port, wlan, settings, led, sensor=None, stepper=None):
     if wlan is not None:
         tasks.append(wifi_watchdog(wlan, settings, led))
     await asyncio.gather(*tasks)
+
+
+def self_reset():
+    """True if the last reset was the board's own (watchdog or machine.reset), not a power-up."""
+    return machine.reset_cause() in (machine.WDT_RESET, getattr(machine, 'SOFT_RESET', -1))
 
 
 def make_stepper(settings):
@@ -92,8 +148,15 @@ def make_sensor(settings):
 
 def main():
     settings = load_settings()
+    # After a reset the board did to itself the focuser hasn't moved: resume where it was.
+    # After a power cycle it may have been turned by hand, so the usual start position applies.
+    saved = PositionStore(None).load(settings['max_step']) if self_reset() else None
+    if saved is not None:
+        print('[main] Resuming at saved position', saved)
+        settings['start_position'] = saved
     # Drive EN high (driver off) before anything slow, like joining Wi-Fi
     stepper = make_stepper(settings)
+    store = PositionStore(stepper)
     led = Pin('LED', Pin.OUT, value=0)
     wlan = None
     if settings['wifi_ssid']:
@@ -113,8 +176,10 @@ def main():
                          restart=machine.reset)
     app = create_app(stepper, settings, unique_id(), ip, state=state)
     print('[main] Alpaca focuser on port {}'.format(settings['port']))
+    wdt = machine.WDT(timeout=min(settings['watchdog_s'], 8) * 1000) if settings['watchdog_s'] else None
     try:
-        asyncio.run(serve(app, settings['port'], wlan, settings, led, sensor, stepper))
+        asyncio.run(serve(app, settings['port'], wlan, settings, led, sensor, stepper,
+                          wdt, store))
     except KeyboardInterrupt:            # Ctrl-C from the REPL: stop, don't reset
         stepper.disable()
         raise

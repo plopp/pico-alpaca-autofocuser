@@ -56,7 +56,8 @@ The printed case (motor + board, one unit on the lens bracket) is generated with
 
 - GET parameter names are case-insensitive; PUT form names are case-sensitive. Malformed requests (bad ClientID/ClientTransactionID, missing or non-parsable parameters) → HTTP 400 with a plain-text body. ASCOM errors → HTTP 200 with `ErrorNumber`/`ErrorMessage` (NotImplemented 0x400, InvalidValue 0x401, NotConnected 0x407, Driver 0x500).
 - Board code must stay MicroPython-compatible: no `datetime`, `enum`, `typing`, `threading`, `logging`.
-- Position is not persisted: every boot reports `start_position` (middle of range); the user hand-sets focus near the middle before power-up.
+- After a power-up every boot reports `start_position` (middle of range); the user hand-sets focus near the middle before power-up. After a reset the board did to itself (hardware watchdog, `machine.reset`, crash) `pico/persist.py`'s `position.txt` restores the last position, since the focuser hasn't moved. Never reset the board for a Wi-Fi problem; `wifi_watchdog` rebuilds the interface instead.
+- The hardware watchdog (`watchdog_s`, default 8, 0 = off) starts after Wi-Fi joins and is fed from the asyncio loop. It can't be stopped once started: Ctrl-C in the REPL resets the board 8 s later (set `watchdog_s = 0` while developing).
 - The driver (EN, active low) is disabled at boot, enabled on connect, disabled on disconnect.
 
 ## Hardware

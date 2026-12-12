@@ -13,6 +13,7 @@ _FIELDS = (
     ('device', 'steps_per_sec', 'steps_per_sec', 800),
     ('device', 'reverse', 'reverse', False),
     ('device', 'hold_when_idle', 'hold_when_idle', True),
+    ('device', 'watchdog_s', 'watchdog_s', 8),             # 0 = off; the RP2350 allows up to 8
     ('pins', 'step', 'step_pin', 16),
     ('pins', 'dir', 'dir_pin', 20),
     ('pins', 'en', 'en_pin', 21),

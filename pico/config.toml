@@ -13,6 +13,7 @@ max_increment = 100000
 steps_per_sec = 800
 reverse = false            # Flip if "out" moves the wrong way
 hold_when_idle = true      # Keep the driver enabled between moves while connected
+watchdog_s = 8             # Hardware watchdog: reset if the event loop freezes (0 = off, max 8)
 
 [pins]
 step = 16
